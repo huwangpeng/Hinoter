@@ -53,7 +53,7 @@ Open [index.html](index.html) from the repository root and pick a viewer for the
 python src/hinote_vector_export.py "笔记.hinote"
 ```
 
-Results go to `out/笔记/`, with the report in `report.md` next to them.
+The first export goes to `out/笔记/`, with a `report.md` alongside the results. If the directory already exists, the exporter uses a fresh directory such as `out/笔记-2/` or `out/笔记-3/` without overwriting earlier results.
 
 Hinoter can also process several files at once:
 

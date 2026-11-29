@@ -1556,7 +1556,14 @@ def build_page(
         elif element.get("elementType") == 0:
             html = element.get("html", "")
             scale = element.get("scale", 1.0)
-            src_dpi = int(json.loads(element.get("data1", "{}")).get("sourceDpi", 400))
+            metadata = parse_json_field(element.get("data1"), {})
+            dpi = metadata.get("sourceDpi") if isinstance(metadata, dict) else None
+            try:
+                src_dpi = int(dpi)
+            except (TypeError, ValueError, OverflowError):
+                src_dpi = 400
+            if src_dpi <= 0:
+                src_dpi = 400
             lines = []
             import html as html_mod
             for line_html in html.split("<br>"):
@@ -1616,7 +1623,18 @@ def export_archive(
     only_layers: tuple[str, ...] = (),
     outline: str = "compact",
 ) -> Path:
-    destination = output_root / archive_path.stem
+    output_root.mkdir(parents=True, exist_ok=True)
+    stem = archive_path.stem
+    destination = output_root / stem
+    suffix = 2
+    # Reserve a fresh directory so reruns and same-named inputs never mix files.
+    while True:
+        try:
+            destination.mkdir()
+            break
+        except FileExistsError:
+            destination = output_root / f"{stem}-{suffix}"
+            suffix += 1
     raw = destination / "raw"
     svg_dir = destination / "svg"
     raw.mkdir(parents=True, exist_ok=True)
@@ -1657,7 +1675,7 @@ def export_archive(
 
         for data in sorted(page_data, key=lambda item: item.get("pageNumber", 0)):
             page = build_page(data, files, bkg_map, note_layers, note_active, selector)
-            if page.strokes or page.images or grid_spec(page.background_template):
+            if page.strokes or page.images or page.texts or grid_spec(page.background_template):
                 title = f"{archive_path.name}: {page.name}"
                 (svg_dir / f"{page.name}.svg").write_text(svg_document(title, page, outline), encoding="utf-8")
                 pages.append(page)

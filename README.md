@@ -53,7 +53,7 @@
 python src/hinote_vector_export.py "笔记.hinote"
 ```
 
-结果导出到 `out/笔记/`：报告在同目录下 `report.md` 里。 
+首次导出到 `out/笔记/`，报告在该目录的 `report.md`。如果目标目录已存在，新结果会写到 `out/笔记-2/`、`out/笔记-3/` 等新目录，不覆盖旧文件。
 
 Hinoter 也可以一次处理多个文件，示例如下：
 

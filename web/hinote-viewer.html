@@ -1652,7 +1652,7 @@ async function processFile(file) {
     for (let i = 0; i < pageDatas.length; i++) {
       await setProgress(24 + Math.round(20 * (i + 1) / pageDatas.length), `解析页面 ${i + 1}/${pageDatas.length}…`);
       const page = await buildPage(pageDatas[i], files, bkgMap, noteLayers);
-      if (page.strokes.length || page.images.length || BACKGROUND_GRIDS[page.backgroundTemplate])
+      if (page.strokes.length || page.images.length || page.texts.length || BACKGROUND_GRIDS[page.backgroundTemplate])
         PAGES.push(page);
     }
     if (!PAGES.length) { notice("未在文件中找到可渲染的页面（可能是无边画布格式 PENKITINFENG，暂不支持）。"); return; }
@@ -1873,37 +1873,44 @@ $("btnPng").onclick = async () => {
     for (let k = 0; k < total; k++) {
       const i = sel[k];
       await setProgress(Math.round(100 * k / total), `导出 PNG ${k + 1}/${total}…`);
+      const page = PAGES[i];
       // 未渲染的页按需生成（导出图片用的就是同一份 SVG 字符串）
-      const svgText = ensurePageSvg(i).replace(/<svg[^>]*>/, m => m.replace(/(width|height)="[^"]*"/g, '').replace('>', ` width="${PAGES[i].width}" height="${PAGES[i].height}">`));
+      const svgText = ensurePageSvg(i).replace(/<svg[^>]*>/, m => m.replace(/(width|height)="[^"]*"/g, '').replace('>', ` width="${page.width}" height="${page.height}">`));
       const blob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const img = new Image();
-      const drawn = new Promise(resolve => { img.onload = resolve; img.src = url; });
-      await drawn;
-      const w = Math.round(PAGES[i].width * scale);
-      const h = Math.round(PAGES[i].height * scale);
       const canvas = document.createElement("canvas");
-      canvas.width = w; canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(img, 0, 0, w, h);
-      URL.revokeObjectURL(url);
+      const url = URL.createObjectURL(blob);
+      try {
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = () => reject(new Error(`无法读取第 ${page.number} 页的 SVG 图像`));
+          img.src = url;
+        });
+        const w = Math.round(page.width * scale);
+        const h = Math.round(page.height * scale);
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("无法创建画布");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
       const pngBlob = await new Promise(r => canvas.toBlob(r, "image/png"));
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(pngBlob);
-      a.download = `${ARCHIVE_NAME}-${PAGES[i].name}.png`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+      if (!pngBlob) throw new Error(`无法编码第 ${PAGES[i].number} 页的 PNG 图像`);
+      download(pngBlob, `${ARCHIVE_NAME}-${PAGES[i].name}.png`, "image/png");
     }
     await setProgress(100, `PNG 导出完成：${total} 页`);
     setTimeout(() => { $("progressWrap").style.display = "none"; }, 1200);
   } catch (err) {
     console.error(err);
     notice("PNG 导出失败：" + err.message);
+    $("progressWrap").style.display = "none";
+  } finally {
+    svgExportBusy--;
+    $("btnPng").disabled = false;
+    trimSvgCache();
   }
-  svgExportBusy--;
-  trimSvgCache();
-  $("btnPng").disabled = false;
 };
 </script>
 </body>
