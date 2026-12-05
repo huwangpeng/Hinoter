@@ -44,7 +44,7 @@
 
 打开根目录的 [index.html](index.html)，按笔记类型选查看器：
 
-- [web/hinote-viewer.html](web/hinote-viewer.html)：常规笔记（`PENCILENGINE`）
+- [web/hinote-viewer.html](web/hinote-viewer.html)：常规笔记（`PENCILENGINE`）。可拖动缩略图栏调整宽度，按住 `Ctrl` 滚动鼠标滚轮缩放正文，按 `Ctrl / Cmd + F` 查找笔记与导入 PDF 中可提取的文字。顶栏可切换图层，右上角「导出」可连续滚动预览所选页面。界面按浏览器首选语言自动选择中文或英文。
 - [web/infinite-viewer.html](web/infinite-viewer.html)：无边画布（`PENKITINFENG`），实验性
 
 ### 2. 命令行导出
