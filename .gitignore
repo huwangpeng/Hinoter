@@ -20,4 +20,6 @@ sample/
 tests/*
 !tests/test_export_regressions.py
 !tests/test_hinote_skill.py
+!tests/hinoter-sdk.test.cjs
+!tests/check-doc-links.cjs
 !tests/viewer-regressions.test.cjs

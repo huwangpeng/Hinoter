@@ -20,7 +20,7 @@
     --muted: #6b7280; --line: #e5e7eb; --line-soft: #f0f0f0;
     --accent: #2563eb; --accent-hover: #1d4ed8; --accent-soft: #dbeafe;
     --drop-line: #c3cbd6; --progress-track: #e9edf3;
-    --focus: rgba(37, 99, 235, .34); --radius: 12px;
+    --focus: rgba(37, 99, 235, .34); --radius: 12px; --control-radius: 7px;
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
@@ -54,7 +54,7 @@
   .theme-toggle {
     position: absolute; top: 18px; right: 24px; display: inline-flex;
     align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid var(--line);
-    border-radius: 999px; background: var(--card); color: var(--ink);
+    border-radius: 8px; background: var(--card); color: var(--ink);
     font: inherit; font-size: 13px; cursor: pointer;
     transition: border-color .15s, background-color .2s, color .2s;
   }
@@ -74,7 +74,7 @@
   #dropzone p { color: var(--muted); font-size: 13px; margin-top: 6px; }
   #dropzone .btn {
     display: inline-block; margin-top: 14px; padding: 9px 22px;
-    background: var(--accent); color: #fff; border-radius: 8px; font-size: 14px;
+    background: var(--accent); color: #fff; border-radius: var(--control-radius); font-size: 14px;
   }
   input[type=file] { display: none; }
   body.loaded #dropzone { display: none; }
@@ -90,7 +90,7 @@
   #toolbar .meta { font-size: 14px; color: var(--muted); }
   .actions { display: flex; gap: 10px; flex-wrap: wrap; }
   .btn2 {
-    padding: 9px 18px; border-radius: 8px; font-size: 14px; border: 1px solid var(--line);
+    padding: 9px 18px; border-radius: var(--control-radius); font-size: 14px; border: 1px solid var(--line);
     background: var(--card); color: var(--ink); cursor: pointer; transition: all .15s;
   }
   .btn2:hover { border-color: var(--accent); color: var(--accent); }
@@ -116,7 +116,7 @@
   #infoPanel .stat .val { font-weight: 600; color: var(--ink); }
   #infoPanel .section { margin-top: 14px; }
   .block-badge {
-    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    display: inline-block; padding: 2px 8px; border-radius: 6px;
     background: var(--accent-soft); color: var(--accent); font-size: 12px; margin: 2px;
   }
 
@@ -141,14 +141,14 @@
   #stridePanel.active { display: block; }
   #stridePanel label { font-size: 13px; color: var(--muted); margin-right: 8px; }
   #stridePanel select {
-    padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px;
+    padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--control-radius);
     font-size: 13px; background: var(--card); color: var(--ink);
   }
 
   /* Grid legend */
   #legend { margin-top: 10px; }
   .legend-row { display: flex; align-items: center; gap: 6px; padding: 2px 0; font-size: 12px; }
-  .legend-swatch { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); flex-shrink: 0; }
+  .legend-swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line); flex-shrink: 0; }
 
   /* Notice */
   #notice { margin-top: 12px; font-size: 13px; color: var(--muted); text-align: center; display: none; }
@@ -270,6 +270,7 @@
 </footer>
 </div>
 
+<script src="../hinoter.js"></script>
 <script>
 "use strict";
 
@@ -278,448 +279,29 @@
  * ============================================================ */
 
 // --- Constants ---
-const PENKIT_MAGIC = "PENKITINFENG";
-const PENCIL_MAGIC = "PENCILENGINE";
-const POINT_STRIDE = 36;
-
-// 无边画布样本的点阵间距；内嵌缩略图与 73 单位间距一致。
-const DOT_GRID = { spacing: 73.0, x0: 0.0, y0: 0.0 };
-const DOT_RADIUS = 1.3;
-const DOT_COLOR = "#dddddd";
-
-// --- Utilities ---
-const fmt = v => (+v).toFixed(3).replace(/\.?0+$/, "");
-const te = new TextEncoder();
-
-function tick() { return new Promise(r => setTimeout(r, 0)); }
-
-async function inflateRaw(bytes) {
-  const ds = new DecompressionStream("deflate-raw");
-  const stream = new Blob([bytes]).stream().pipeThrough(ds);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-async function gunzip(bytes) {
-  const ds = new DecompressionStream("gzip");
-  const stream = new Blob([bytes]).stream().pipeThrough(ds);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
-function u8concat(parts) {
-  let n = 0; for (const p of parts) n += p.length;
-  const out = new Uint8Array(n); let o = 0;
-  for (const p of parts) { out.set(p, o); o += p.length; }
-  return out;
-}
-
-// --- ZIP reader ---
-function readZip(buf) {
-  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= 0 && i > buf.length - 65558; i--) {
-    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  }
-  if (eocd < 0) throw new Error("不是有效的 ZIP/hinote 文件");
-  const count = dv.getUint16(eocd + 10, true);
-  let ptr = dv.getUint32(eocd + 16, true);
-  const entries = {};
-  for (let k = 0; k < count; k++) {
-    if (dv.getUint32(ptr, true) !== 0x02014b50) break;
-    const method = dv.getUint16(ptr + 10, true);
-    const compSize = dv.getUint32(ptr + 20, true);
-    const nameLen = dv.getUint16(ptr + 28, true);
-    const extraLen = dv.getUint16(ptr + 30, true);
-    const commentLen = dv.getUint16(ptr + 32, true);
-    const localOff = dv.getUint32(ptr + 42, true);
-    const name = new TextDecoder().decode(buf.subarray(ptr + 46, ptr + 46 + nameLen));
-    entries[name] = { method, compSize, localOff, name };
-    ptr += 46 + nameLen + extraLen + commentLen;
-  }
-  const files = {};
-  for (const name in entries) {
-    const e = entries[name];
-    const lh = e.localOff;
-    const nl = dv.getUint16(lh + 26, true);
-    const el = dv.getUint16(lh + 28, true);
-    const dataStart = lh + 30 + nl + el;
-    const raw = buf.slice(dataStart, dataStart + e.compSize);
-    const short = name.split("/").pop();
-    files[short] = { raw, method: e.method, fullName: name };
-  }
-  return files;
-}
-
-// --- PENKITINFENG Decoder ---
-
-function isPenkit(data) {
-  const s = new TextDecoder("ascii").decode(data.subarray(0, 12));
-  return s === PENKIT_MAGIC;
-}
-
-function isPencil(data) {
-  const s = new TextDecoder("ascii").decode(data.subarray(0, 12));
-  return s === PENCIL_MAGIC;
-}
-
-function parsePenkitHeader(data) {
-  if (data.length < 52 || !isPenkit(data)) return null;
-  const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  const u32 = o => dv.getUint32(o, false);
-
-  return {
-    blockType: u32(12),
-    flags: u32(16),
-    blockIdHigh: u32(20),
-    blockIdLow: u32(24),
-    dataLength: u32(36),
-    strokeCount: u32(44),
-  };
-}
-
-function decodePenkitStrokes(data) {
-  const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  const f32 = o => dv.getFloat32(o, false);
-  const u32 = o => dv.getUint32(o, false);
-  const strokes = [];
-  const HEADER = 52;
-  const descriptorSize = 48;
-  const stride = 28;
-  const header = parsePenkitHeader(data);
-  if (!header || header.blockType !== 1) return strokes;
-
-  // Per stroke: 48-byte descriptor, [count, 28], 32 bytes (2 floats, bbox,
-  // sequence, 0xFFFFFFFF), 0x01, style (16 bytes in early samples, 20 from
-  // infinite_1.0.2 on), then count x 28-byte points [x, y, elapsed, pressure, ...].
-  const walk = styleSize => {
-    let o = HEADER;
-    for (let i = 0; i < header.strokeCount; i++) {
-      const t = o + descriptorSize;
-      const styleAt = t + 41;
-      if (styleAt + styleSize > data.length) return -1;
-      const n = u32(t);
-      const end = styleAt + styleSize + n * stride;
-      if (u32(t + 4) !== stride || u32(o + 12) !== n * stride || u32(t + 36) !== 0xFFFFFFFF ||
-          data[styleAt - 1] !== 1 || end > data.length) return -1;
-      o = end;
-    }
-    for (let i = o; i < data.length; i++) if (data[i] !== 0) return -1;
-    return o;
-  };
-  const styleSize = [20, 16].find(size => walk(size) >= 0);
-  if (styleSize === undefined) return strokes;
-  let off = HEADER;
-
-  for (let strokeIndex = 0; strokeIndex < header.strokeCount; strokeIndex++) {
-    const tableAt = off + descriptorSize;
-    const count = u32(tableAt);
-    const bbox = [f32(tableAt + 16), f32(tableAt + 20), f32(tableAt + 24), f32(tableAt + 28)];
-    const styleAt = tableAt + 41;
-    const penType = u32(styleAt);
-    const baseWidth = f32(styleAt + 4);
-    const abgr = u32(styleAt + 8);
-    const styleOpacity = f32(styleAt + 12);
-    // colours are 0xAABBGGRR (0xFF0000FF renders red in the app)
-    const color = [abgr & 0xFF, (abgr >>> 8) & 0xFF, (abgr >>> 16) & 0xFF];
-    const opacity = ((abgr >>> 24) & 0xFF) / 255 * styleOpacity;
-    const pointsAt = styleAt + styleSize;
-    const points = [];
-    const pressures = [];
-    const elapsedMs = [];
-    for (let index = 0; index < count; index++) {
-      const record = pointsAt + index * stride;
-      const x = f32(record);
-      const y = f32(record + 4);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      const pressureRaw = f32(record + 12);
-      const pressure = Number.isFinite(pressureRaw) && pressureRaw > 0 && pressureRaw <= 1.5 ? pressureRaw : 0.5;
-      points.push([x, y]);
-      pressures.push(pressure);
-      elapsedMs.push(u32(record + 8));
-    }
-    const tableEnd = pointsAt + count * stride;
-    if (points.length >= 2) {
-      strokes.push({
-        points,
-        pressures,
-        elapsedMs,
-        bbox,
-        color,
-        baseWidth,
-        opacity,
-        penType,
-        strokeIndex,
-        tableOffset: tableAt,
-      });
-    }
-    off = tableEnd;
-  }
-
-  return strokes;
-}
-
-function getPenkitStrokes(block) {
-  if (!block.decodedStrokes) block.decodedStrokes = decodePenkitStrokes(block.data);
-  return block.decodedStrokes;
-}
-
-// --- PENCILENGINE Decoder (adapted from main viewer) ---
-
-function parsePencilEngine(data) {
-  const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  const u32 = o => dv.getUint32(o, false);
-  const f32 = o => dv.getFloat32(o, false);
-  if (!isPencil(data)) return [];
-  const strokes = [];
-  const finite = v => Number.isFinite(v) && -100000 < v && v < 100000;
-
-  for (let off = 60; off < data.length - 16; off += 4) {
-    const prefix = u32(off), count = u32(off + 4), stride = u32(off + 8), resv = u32(off + 12);
-    if (!(prefix === 0 || prefix === 2) || count < 2 || count > 16384 || stride !== POINT_STRIDE || resv !== 0) continue;
-    const ptsEnd = off + 16 + count * stride;
-    if (ptsEnd > data.length) continue;
-
-    const points = [], pressures = [];
-    let bad = false;
-    for (let i = 0; i < count; i++) {
-      const po = off + 16 + i * stride;
-      const x = f32(po + 4), y = f32(po + 8), p = f32(po + 16);
-      if (!finite(x) || !finite(y)) { bad = true; break; }
-      points.push([x, y]);
-      pressures.push(Number.isFinite(p) && p > 0 ? p : 0);
-    }
-    if (bad || points.length < 2) continue;
-    const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
-    if (Math.max(...xs) === Math.min(...xs) && Math.max(...ys) === Math.min(...ys)) continue;
-
-    if (pressures.some(p => p > 0)) {
-      let last = pressures.find(p => p > 0);
-      for (let i = 0; i < pressures.length; i++) {
-        if (pressures[i] === 0) pressures[i] = last; else last = pressures[i];
-      }
-    } else pressures.fill(0.2);
-
-    const so = off - 60;
-    let baseWidth = f32(so + 40);
-    if (!Number.isFinite(baseWidth) || baseWidth <= 0 || baseWidth > 100) baseWidth = 4.0;
-    const penType = u32(so + 12);
-    if (![1, 2, 3, 5].includes(penType)) continue;
-    const colorValue = u32(so + 8);
-    let color, opacity;
-    if (colorValue !== 0 && colorValue !== 0xFFFFFFFF) {
-      color = [(colorValue >> 16) & 0xFF, (colorValue >> 8) & 0xFF, colorValue & 0xFF];
-      opacity = 1.0;
-    } else {
-      const comps = [f32(so + 20), f32(so + 24), f32(so + 28)];
-      if (comps.every(c => Number.isFinite(c) && 0 <= c && c <= 1) && comps.some(c => c > 0)) {
-        const flag = u32(so + 4);
-        const isNew = flag === 0x01000000 || flag === 0x01010000;
-        const ordered = (penType === 5 || !isNew) ? [...comps].reverse() : comps;
-        color = ordered.map(c => Math.round(c * 255));
-        if (penType === 5) opacity = 0.35;
-        else opacity = 1.0;
-      } else { color = [0, 0, 0]; opacity = 1.0; }
-    }
-    strokes.push({ points, pressures, baseWidth, color, opacity, penType });
-  }
-  return strokes;
-}
-
-// --- SVG generation (for bounded notes) ---
-
-function svgDocument(title, w, h, bg, strokes) {
-  const parts = [];
-  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(w)}" height="${fmt(h)}" viewBox="0 0 ${fmt(w)} ${fmt(h)}">`);
-  parts.push(`<rect width="${fmt(w)}" height="${fmt(h)}" fill="${bg}"/>`);
-
-  // Thumbnail-style strokes (simplified)
-  for (const s of strokes) {
-    const pts = s.points;
-    if (pts.length < 2) continue;
-    const c = "#" + s.color.map(v => v.toString(16).padStart(2, "0")).join("");
-    let d = `M ${fmt(pts[0][0])} ${fmt(pts[0][1])}`;
-    for (let i = 1; i < pts.length; i++) d += ` L ${fmt(pts[i][0])} ${fmt(pts[i][1])}`;
-    const w2 = Math.max(0.5, s.baseWidth * 0.5);
-    parts.push(`<path d="${d}" stroke="${c}" stroke-width="${fmt(w2)}" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="${fmt(s.opacity)}"/>`);
-  }
-  parts.push("</svg>");
-  return parts.join("\n");
-}
-
-/* 绘制点阵背景（与有界笔记 base6 相同的间距）*/
-function drawDotGrid(ctx, blocks, minGx, minGy, gridScale) {
-  const spacing = DOT_GRID.spacing;
-  const x0 = DOT_GRID.x0;
-  const y0 = DOT_GRID.y0;
-  const radius = DOT_RADIUS;
-  const pageSize = 1000;
-  const scale = gridScale / pageSize;
-  const dotSpacingPx = spacing * scale;
-  const dotRadiusPx = Math.max(0.6, radius * scale);
-
-  ctx.fillStyle = DOT_COLOR;
-  for (const b of blocks) {
-    const cellOriginX = (b.gridX - minGx) * gridScale;
-    const cellOriginY = (b.gridY - minGy) * gridScale;
-
-    for (let py = y0; py < pageSize; py += spacing) {
-      for (let px = x0; px < pageSize; px += spacing) {
-        ctx.beginPath();
-        ctx.arc(cellOriginX + px * scale, cellOriginY + py * scale, dotRadiusPx, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-}
-
-/* 点阵背景显示状态 */
+const MIN_ZOOM = 0.15, MAX_ZOOM = 8;
+let NOTE = null, canvas = null;
+let view = { scale: 1, x: 0, y: 0 };
 let showDotGrid = true;
+let pixelRatio = Math.min(2, window.devicePixelRatio || 1);
 
-// --- Zoom / Pan state ---
-let zoomLevel = 1.0, viewX = 0, viewY = 0;
-let isDragging = false, dragStartX = 0, dragStartY = 0;
-let dragViewStartX = 0, dragViewStartY = 0;
-const MIN_ZOOM = 0.15, MAX_ZOOM = 8.0;
-const GRID_SCALE = 120; // base pixels per grid unit
+function drawInfiniteView() {
+  if (!NOTE || NOTE.kind !== "infinite" || !canvas) return;
+  return Hinoter.renderInfinite(NOTE, canvas, { ...view, grid: showDotGrid, pixelRatio, diagnostics: true });
+}
 
-function renderCanvas(ctx, discovered, stride) {
-  const cv = ctx.canvas;
-  ctx.clearRect(0, 0, cv.width, cv.height);
-  ctx.fillStyle = "#f8f9fa";
-  ctx.fillRect(0, 0, cv.width, cv.height);
+function fitInfiniteView() {
+  if (!NOTE || NOTE.kind !== "infinite" || !canvas) return;
+  view = Hinoter.fitInfinite(NOTE, canvas.width / pixelRatio, canvas.height / pixelRatio);
+}
 
-  if (!discovered.length) {
-    ctx.fillStyle = "#999";
-    ctx.font = "14px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("未发现可渲染的笔迹", cv.width / 2, cv.height / 2);
-    return null;
-  }
-
-  // Pre-decode all strokes and calculate global bounding box
-  let globalMinX = Infinity, globalMaxX = -Infinity;
-  let globalMinY = Infinity, globalMaxY = -Infinity;
-  let totalStrokesCount = 0;
-
-  const allBlockStrokes = [];
-  for (const b of discovered) {
-    const strokes = getPenkitStrokes(b);
-    allBlockStrokes.push({ block: b, strokes });
-    totalStrokesCount += strokes.length;
-    for (const s of strokes) {
-      for (const p of s.points) {
-        if (p[0] < globalMinX) globalMinX = p[0];
-        if (p[0] > globalMaxX) globalMaxX = p[0];
-        if (p[1] < globalMinY) globalMinY = p[1];
-        if (p[1] > globalMaxY) globalMaxY = p[1];
-      }
-    }
-  }
-
-  // Apply zoom + pan transform
-  ctx.save();
-  ctx.setTransform(zoomLevel, 0, 0, zoomLevel, viewX, viewY);
-
-  // --- Grid lines ---
-  // GSD 中确认的无边画布网格边长。BSD 坐标已经是全局坐标，
-  // 网格只表示落笔归属，不能再用于平移笔迹。
-  const WORLD_GRID = 2500.0;
-  ctx.strokeStyle = "#cbd5e1";
-  ctx.lineWidth = 1.0 / zoomLevel;
-
-  for (const item of allBlockStrokes) {
-    const b = item.block;
-    const gx = b.gridX * WORLD_GRID;
-    const gy = b.gridY * WORLD_GRID;
-
-    ctx.fillStyle = "rgba(241, 245, 249, 0.4)";
-    ctx.fillRect(gx, gy, WORLD_GRID, WORLD_GRID);
-    ctx.strokeRect(gx, gy, WORLD_GRID, WORLD_GRID);
-
-    // Block label
-    ctx.fillStyle = "#64748b";
-    ctx.font = `${Math.max(12, 16 / Math.sqrt(zoomLevel))}px sans-serif`;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    ctx.fillText(`Grid (${b.gridX}, ${b.gridY})`, gx + 16, gy + 16);
-  }
-
-  // --- Dot grid background ---
-  if (showDotGrid && Number.isFinite(globalMinX)) {
-    ctx.fillStyle = "#94a3b8";
-    const dotStep = DOT_GRID.spacing;
-    const startX = Math.floor(globalMinX / dotStep - 4) * dotStep;
-    const endX = Math.ceil(globalMaxX / dotStep + 4) * dotStep;
-    const startY = Math.floor(globalMinY / dotStep - 4) * dotStep;
-    const endY = Math.ceil(globalMaxY / dotStep + 4) * dotStep;
-    const r = DOT_RADIUS;
-
-    for (let y = startY; y <= endY; y += dotStep) {
-      for (let x = startX; x <= endX; x += dotStep) {
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-
-  // --- Render Strokes ---
-  const legend = [];
-  for (const item of allBlockStrokes) {
-    const b = item.block;
-    const strokes = item.strokes;
-    let bColorHex = "#1e40af";
-
-    for (const s of strokes) {
-      const cHex = "#" + s.color.map(v => v.toString(16).padStart(2, "0")).join("");
-      bColorHex = cHex;
-      ctx.strokeStyle = cHex;
-      ctx.fillStyle = cHex;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.globalAlpha = s.opacity || 1.0;
-
-      const pts = s.points;
-      const prs = s.pressures || [];
-      if (pts.length < 2) continue;
-
-      const baseW = s.baseWidth || 4.0;
-
-      for (let i = 0; i < pts.length - 1; i++) {
-        const p1 = pts[i];
-        const p2 = pts[i + 1];
-        const pStart = Number.isFinite(prs[i]) ? prs[i] : 0.5;
-        const pEnd = Number.isFinite(prs[i + 1]) ? prs[i + 1] : pStart;
-        const press = Math.max(0.08, (pStart + pEnd) / 2);
-        const segW = baseW * press;
-
-        ctx.beginPath();
-        ctx.lineWidth = segW;
-        ctx.moveTo(p1[0], p1[1]);
-        ctx.lineTo(p2[0], p2[1]);
-        ctx.stroke();
-      }
-    }
-    ctx.globalAlpha = 1.0;
-    legend.push({ gridX: b.gridX, gridY: b.gridY, color: bColorHex, file: b.name, count: strokes.length });
-  }
-
-  ctx.restore();
-
-  // --- Overlay: zoom & status indicator ---
-  ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
-  if (typeof ctx.roundRect === "function") {
-    ctx.beginPath();
-    ctx.roundRect(cv.width - 240, 12, 228, 32, 8);
-    ctx.fill();
-  } else {
-    ctx.fillRect(cv.width - 240, 12, 228, 32);
-  }
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "12px -apple-system, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(`${Math.round(zoomLevel * 100)}% · 共 ${totalStrokesCount} 笔 · 滚轮缩放/拖拽`, cv.width - 126, 28);
-
-  return { legend, globalMinX, globalMaxX, globalMinY, globalMaxY, totalStrokesCount };
+function sizeInfiniteCanvas() {
+  const wrap = $("canvasWrap");
+  const width = Math.max(600, wrap.clientWidth - 4), height = Math.max(500, wrap.clientHeight - 4);
+  canvas.width = Math.round(width * pixelRatio);
+  canvas.height = Math.round(height * pixelRatio);
+  canvas.style.width = width + "px";
+  canvas.style.height = height + "px";
 }
 
 // --- UI ---
@@ -751,11 +333,8 @@ if (systemTheme.addEventListener) {
   });
 }
 
-let PENCIL_PAGES = [];
-let SVG_CACHE = [];
-let PENKIT_BLOCKS = [];
-let PENCIL_MODE = false;
-let ARCHIVE_NAME = "note";
+
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 function setProgress(pct, text) {
   $("progressWrap").style.display = "block";
@@ -770,61 +349,19 @@ async function processFile(file) {
   $("toolbar").style.display = "none";
   $("notice").style.display = "none";
   $("stridePanel").classList.remove("active");
-  PENCIL_PAGES = []; SVG_CACHE = []; PENKIT_BLOCKS = []; PENCIL_MODE = false;
-  ARCHIVE_NAME = file.name.replace(/\.hinote$/i, "");
+  NOTE = null;
 
   try {
     await setProgress(2, "读取文件…");
-    const buf = new Uint8Array(await file.arrayBuffer());
-    const zipEntries = readZip(buf);
-    await setProgress(10, "解压容器…");
-
-    const files = {};
-    const names = Object.keys(zipEntries);
-    let di = 0;
-    for (const name of names) {
-      const e = zipEntries[name];
-      files[name] = {
-        _raw: e.raw, _method: e.method, _bytes: null,
-        async bytes() {
-          if (!this._bytes) this._bytes = this._method === 8 ? await inflateRaw(this._raw) : this._raw;
-          return this._bytes;
-        }
-      };
-      di++;
-      if (di % 30 === 0) await setProgress(10 + Math.round(8 * di / names.length), `解压 ${di}/${names.length}…`);
-    }
-
-    await setProgress(20, "分析文件结构…");
-
-    // Check for PENKITINFENG blocks vs PENCILENGINE
-    let penkitCount = 0, pencilCount = 0;
-    const penkitBlocks = [];
-    for (const name of names) {
-      const raw = await files[name].bytes();
-      if (isPenkit(raw) && /^bsd_(-?\d+)_(-?\d+)_/.test(name)) {
-        penkitCount++;
-        const m = name.match(/^bsd_(-?\d+)_(-?\d+)_/);
-        penkitBlocks.push({ name, data: raw, gridX: parseInt(m[1]), gridY: parseInt(m[2]) });
-      } else if (isPencil(raw)) {
-        pencilCount++;
-      }
-    }
-
-    if (penkitCount > 0 && penkitCount >= pencilCount) {
-      // Infinite canvas mode
-      PENCIL_MODE = false;
-      PENKIT_BLOCKS = penkitBlocks;
-      await renderInfiniteView(file, zipEntries, files, penkitBlocks);
-    } else if (pencilCount > 0) {
-      // Bounded note mode
-      PENCIL_MODE = true;
-      await renderBoundedView(file, zipEntries, files);
-    } else {
-      notice("未找到可识别的笔迹格式（PENCILENGINE 或 PENKITINFENG）。");
-      return;
-    }
-
+    const note = await Hinoter.importNote(file, {
+      name: file.name,
+      onProgress: ({ phase, current, total }) => setProgress(
+        phase === "page" ? 24 + Math.round(60 * current / Math.max(1, total)) : phase === "metadata" ? 20 : 10,
+        phase === "page" ? "解析页面 " + current + "/" + total + "…" : phase === "metadata" ? "解析页面元数据…" : "解压容器…"),
+    });
+    NOTE = note;
+    if (note.kind === "infinite") await renderInfiniteView(note, file);
+    else await renderBoundedView(note, file);
   } catch (err) {
     console.error(err);
     notice("解析失败：" + err.message);
@@ -832,187 +369,73 @@ async function processFile(file) {
   }
 }
 
-async function renderBoundedView(file, zipEntries, files) {
-  await setProgress(25, "解析页面元数据…");
-  const names = Object.keys(zipEntries);
-  const pageDatas = [];
-  for (const name of names) {
-    if (zipEntries[name].fullName.startsWith("pages/") && zipEntries[name].fullName.endsWith(".jhinote")) {
-      const raw = await files[name].bytes();
-      const jsonBytes = await gunzip(raw);
-      const obj = JSON.parse(new TextDecoder().decode(jsonBytes));
-      pageDatas.push(obj.customNotePageContent || obj);
+async function renderBoundedView(note, file) {
+  await setProgress(85, "布置页面缩略图…");
+  const grid = document.createElement("div");
+  grid.style.cssText = "flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;padding:4px;overflow:auto";
+  for (const [i, page] of note.pages.entries()) {
+    const card = document.createElement("div");
+    card.style.cssText = "background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden";
+    const sheet = document.createElement("div");
+    sheet.style.cssText = "width:100%;background:#fff";
+    sheet.style.aspectRatio = page.width + " / " + page.height;
+    const info = document.createElement("div");
+    info.style.cssText = "padding:8px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)";
+    info.textContent = "第 " + (i + 1) + " 页 · " + page.strokes.length + " 笔";
+    card.append(sheet, info);
+    grid.append(card);
+    try {
+      sheet.append(await Hinoter.renderPreview(note, { pageIndex: i, width: 640 }));
+    } catch (err) {
+      console.error(err);
+      info.textContent = "第 " + (i + 1) + " 页渲染失败";
     }
   }
-  pageDatas.sort((a, b) => (a.pageNumber || 0) - (b.pageNumber || 0));
-
-  for (let i = 0; i < pageDatas.length; i++) {
-    await setProgress(30 + Math.round(30 * (i + 1) / pageDatas.length), `解析页面 ${i + 1}/${pageDatas.length}…`);
-    const pd = pageDatas[i];
-    const ratio = pd.pageRatio || 0.706;
-    const w = 1000;
-    const h = pd.pageOrientation === 1 ? 1000 * ratio : 1000 / ratio;
-    const bgColor = "#" + ((pd.pageColor ?? -1) >>> 0).toString(16).padStart(8, "0").slice(2);
-
-    const strokes = [];
-    for (const att of (pd.attachment || [])) {
-      const short = (att.filePath || "").split(/[\\/]/).pop();
-      const entry = files[short];
-      if (!entry) continue;
-      const data = await entry.bytes();
-      if (isPencil(data)) strokes.push(...parsePencilEngine(data));
-    }
-
-    if (strokes.length) {
-      const num = pd.pageNumber || 0;
-      PENCIL_PAGES.push({ number: num, width: w, height: h, background: bgColor, strokes });
-      SVG_CACHE.push(svgDocument(`${ARCHIVE_NAME}: page-${num}`, w, h, bgColor, strokes));
-    }
-  }
-
-  if (!PENCIL_PAGES.length) {
-    notice("未找到可渲染的有界页面。");
-    return;
-  }
-
-  renderBoundedGrid();
+  const panel = $("mainPanel");
+  panel.replaceChildren(grid);
+  panel.classList.add("active");
   document.body.classList.add("loaded");
   $("btnOpen").style.display = "";
   $("toolbar").style.display = "flex";
-  $("metaText").innerHTML = `<b>${file.name}</b> · ${PENCIL_PAGES.length} 页 · 有界笔记 (PENCILENGINE)`;
-  await setProgress(100, `完成：${PENCIL_PAGES.length} 页`);
+  $("metaText").innerHTML = "<b>" + esc(file.name) + "</b> · " + note.pages.length + " 页 · 有界笔记 (PENCILENGINE)";
+  await setProgress(100, "完成：" + note.pages.length + " 页");
   setTimeout(() => { $("progressWrap").style.display = "none"; }, 800);
 }
 
-function renderBoundedGrid() {
-  const panel = $("mainPanel");
-  panel.innerHTML = `
-    <div style="flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;padding:4px;">
-      ${PENCIL_PAGES.map((p, i) => `
-        <div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;">
-          <div style="width:100%;aspect-ratio:${fmt(p.width)}/${fmt(p.height)};background:#fff;">
-            ${SVG_CACHE[i]}
-          </div>
-          <div style="padding:8px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);">
-            第 ${p.number} 页 · ${p.strokes.length} 笔
-          </div>
-        </div>
-      `).join("")}
-    </div>`;
-  panel.classList.add("active");
-}
+async function renderInfiniteView(note, file) {
+  const info = Hinoter.getInfiniteInfo(note);
+  await setProgress(70, "发现 " + note.blocks.length + " 个 PENKITINFENG 分块…");
 
-async function renderInfiniteView(file, zipEntries, files, penkitBlocks) {
-  await setProgress(25, "解析画布元数据…");
-
-  // Read page metadata for thumbnail_area
-  const names = Object.keys(zipEntries);
-  let thumbnailArea = null;
-  for (const name of names) {
-    if (zipEntries[name].fullName.startsWith("pages/") && zipEntries[name].fullName.endsWith(".jhinote")) {
-      const raw = await files[name].bytes();
-      const jsonBytes = await gunzip(raw);
-      const obj = JSON.parse(new TextDecoder().decode(jsonBytes));
-      const pc = obj.customNotePageContent || obj;
-      try {
-        const d1 = JSON.parse(pc.data1 || "{}");
-        if (d1.thumbnail_area) {
-          thumbnailArea = typeof d1.thumbnail_area === "string"
-            ? JSON.parse(d1.thumbnail_area)
-            : d1.thumbnail_area;
-          break;
-        }
-      } catch (e) { /* ignore */ }
-    }
-  }
-
-  await setProgress(40, `发现 ${penkitBlocks.length} 个 PENKITINFENG 分块…`);
-
-  const detectedStride = 28;
-
-  // Populate info panel
-  const infoHtml = [];
-  infoHtml.push(`<div class="stat"><span>笔记类型</span><span class="val">无边画布 (PENKITINFENG)</span></div>`);
-  infoHtml.push(`<div class="stat"><span>文件大小</span><span class="val">${(file.size / 1024 / 1024).toFixed(2)} MB</span></div>`);
-  infoHtml.push(`<div class="stat"><span>分块数量</span><span class="val">${penkitBlocks.length}</span></div>`);
-  infoHtml.push(`<div class="stat"><span>检测步长</span><span class="val">${detectedStride || "未知"}</span></div>`);
-  infoHtml.push(`<div class="stat"><span>点阵间距</span><span class="val">${DOT_GRID.spacing} 单位</span></div>`);
-  const viewportText = thumbnailArea
-    ? `中心 (${thumbnailArea.centerX.toFixed(1)}, ${thumbnailArea.centerY.toFixed(1)}) · 缩放 ${thumbnailArea.scalingFactor.toFixed(2)}`
-    : "未知";
-  infoHtml.push(`<div class="stat"><span>保存视口</span><span class="val">${viewportText}</span></div>`);
-
-  // Block list
-  const blockHtml = penkitBlocks
-    .sort((a, b) => a.gridY - b.gridY || a.gridX - b.gridX)
-    .map(b => {
-      const hdr = parsePenkitHeader(b.data);
-      const actualCount = getPenkitStrokes(b).length;
-      const info = hdr ? `笔迹=${actualCount}/${hdr.strokeCount} 块ID=${hdr.blockIdHigh.toString(16).padStart(8, "0")}${hdr.blockIdLow.toString(16).padStart(8, "0")}` : "头部解析失败";
-      return `<span class="block-badge" title="${info}">(${b.gridX},${b.gridY}) ${(b.data.length / 1024).toFixed(0)}KB</span>`;
-    }).join("");
-
-  $("fileInfo").innerHTML = infoHtml.join("\n");
-  $("blockList").innerHTML = blockHtml || "无";
-
-  // PENKITINFENG 点记录在当前样本中固定为 28 字节。
-  const strideSel = $("strideSelect");
-  strideSel.value = String(detectedStride);
+  const stats = [
+    ["笔记类型", "无边画布 (PENKITINFENG)"],
+    ["文件大小", (file.size / 1024 / 1024).toFixed(2) + " MB"],
+    ["分块数量", note.blocks.length],
+    ["笔迹数量", info.strokeCount],
+    ["采样点数", info.pointCount],
+    ["点阵间距", info.dotSpacing + " 单位"],
+    ["保存视口", note.thumbnailArea
+      ? "中心 (" + note.thumbnailArea.centerX.toFixed(1) + ", " + note.thumbnailArea.centerY.toFixed(1) + ") · 缩放 " + note.thumbnailArea.scalingFactor.toFixed(2)
+      : "未知"],
+  ];
+  $("fileInfo").innerHTML = stats.map(([label, value]) =>
+    "<div class=\"stat\"><span>" + esc(label) + "</span><span class=\"val\">" + esc(String(value)) + "</span></div>").join("");
+  $("blockList").innerHTML = info.blocks.map(block => {
+    const header = block.header;
+    const detail = header ? "笔迹=" + block.strokeCount + "/" + header.strokeCount : "头部解析失败";
+    return "<span class=\"block-badge\" title=\"" + esc(detail) + "\">(" + block.gridX + "," + block.gridY + ") " + (block.size / 1024).toFixed(0) + "KB</span>";
+  }).join("") || "无";
+  $("strokeStats").textContent = info.strokeCount + " 笔 · " + info.pointCount + " 个采样点";
   $("stridePanel").classList.remove("active");
+  $("legend").innerHTML = info.blocks.map(block =>
+    "<div class=\"legend-row\"><span>Grid (" + block.gridX + ", " + block.gridY + ") — " + block.strokeCount + " 笔迹</span></div>").join("");
 
-  // Render canvas
-  const canvas = $("mainCanvas");
-  const wrap = $("canvasWrap");
-  const canvasW = Math.max(600, wrap.clientWidth - 4);
-  const canvasH = Math.max(500, wrap.clientHeight - 4);
-  canvas.width = canvasW;
-  canvas.height = canvasH;
-  const ctx = canvas.getContext("2d");
+  canvas = $("mainCanvas");
+  sizeInfiniteCanvas();
   $("canvasHint").classList.add("hidden");
+  fitInfiniteView();
+  drawInfiniteView();
+  setupCanvasInteraction();
 
-  const stride = 28;
-
-  // Initial draw to compute global bounding box
-  zoomLevel = 1.0;
-  viewX = 0;
-  viewY = 0;
-  const renderResult = renderCanvas(ctx, penkitBlocks, stride);
-  if (renderResult) {
-    const totalPoints = penkitBlocks.reduce((sum, block) =>
-      sum + getPenkitStrokes(block).reduce((strokeSum, stroke) => strokeSum + stroke.points.length, 0), 0);
-    $("strokeStats").textContent = `${renderResult.totalStrokesCount} 笔 · ${totalPoints} 个采样点`;
-  }
-
-  if (renderResult && Number.isFinite(renderResult.globalMinX)) {
-    const minX = renderResult.globalMinX, maxX = renderResult.globalMaxX;
-    const minY = renderResult.globalMinY, maxY = renderResult.globalMaxY;
-    const strokeW = Math.max(100, maxX - minX);
-    const strokeH = Math.max(100, maxY - minY);
-    const centerX = (minX + maxX) / 2;
-    const centerY = (minY + maxY) / 2;
-
-    const fitZoom = Math.min((canvasW - 80) / strokeW, (canvasH - 80) / strokeH);
-    zoomLevel = Math.max(0.2, Math.min(2.5, fitZoom));
-    viewX = canvasW / 2 - centerX * zoomLevel;
-    viewY = canvasH / 2 - centerY * zoomLevel;
-
-    // Redraw with auto-fitted viewport
-    renderCanvas(ctx, penkitBlocks, stride);
-  }
-
-  // Update legend
-  const legendEl = $("legend");
-  if (renderResult && renderResult.legend) {
-    legendEl.innerHTML = renderResult.legend.map(l =>
-      `<div class="legend-row"><span class="legend-swatch" style="background:${l.color}"></span>` +
-      `<span>Grid (${l.gridX}, ${l.gridY}) — ${l.count} 笔迹</span></div>`
-    ).join("");
-  }
-
-  // Register zoom/pan mouse events
-  setupCanvasInteraction(canvas, ctx, stride);
-
-  // UI setup
   document.body.classList.add("loaded");
   $("btnOpen").style.display = "";
   $("btnReset").disabled = false;
@@ -1020,59 +443,54 @@ async function renderInfiniteView(file, zipEntries, files, penkitBlocks) {
   $("btnGrid").style.display = "";
   $("btnZoomOut").style.display = "";
   $("btnZoomIn").style.display = "";
-  $("metaText").innerHTML = `<b>${file.name}</b> · ${penkitBlocks.length} 个 PENKITINFENG 分块`;
+  $("metaText").innerHTML = "<b>" + esc(file.name) + "</b> · " + note.blocks.length + " 个 PENKITINFENG 分块";
   $("mainPanel").classList.add("active");
-  await setProgress(100, `完成：${penkitBlocks.length} 个分块`);
+  await setProgress(100, "完成：" + note.blocks.length + " 个分块");
   setTimeout(() => { $("progressWrap").style.display = "none"; }, 800);
-
-  strideSel.onchange = null;
 }
 
 /* 画布交互：缩放 + 拖拽 */
-function setupCanvasInteraction(canvas, ctx, stride) {
-  const reRender = () => renderCanvas(ctx, PENKIT_BLOCKS, stride);
-
-  // Mouse drag for pan
-  canvas.onmousedown = e => {
-    isDragging = true;
-    dragStartX = e.clientX; dragStartY = e.clientY;
-    dragViewStartX = viewX; dragViewStartY = viewY;
+function setupCanvasInteraction() {
+  let dragging = false, startX = 0, startY = 0, startViewX = 0, startViewY = 0;
+  canvas.style.cursor = "grab";
+  canvas.onpointerdown = event => {
+    if (event.button !== 0) return;
+    dragging = true;
+    startX = event.clientX; startY = event.clientY;
+    startViewX = view.x; startViewY = view.y;
+    canvas.setPointerCapture(event.pointerId);
     canvas.style.cursor = "grabbing";
   };
-  canvas.onmousemove = e => {
-    if (!isDragging) return;
-    viewX = dragViewStartX + (e.clientX - dragStartX);
-    viewY = dragViewStartY + (e.clientY - dragStartY);
-    reRender();
+  canvas.onpointermove = event => {
+    if (!dragging) return;
+    view.x = startViewX + event.clientX - startX;
+    view.y = startViewY + event.clientY - startY;
+    drawInfiniteView();
   };
-  canvas.onmouseup = () => { isDragging = false; canvas.style.cursor = "grab"; };
-  canvas.onmouseleave = () => { isDragging = false; canvas.style.cursor = "default"; };
-  canvas.style.cursor = "grab";
-
-  // Wheel zoom
-  canvas.onwheel = e => {
-    e.preventDefault();
-    const oldZoom = zoomLevel;
-    const factor = e.deltaY > 0 ? 1 / 1.12 : 1.12;
-    zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomLevel * factor));
+  const stop = () => { dragging = false; canvas.style.cursor = "grab"; };
+  canvas.onpointerup = stop;
+  canvas.onpointercancel = stop;
+  canvas.onwheel = event => {
+    event.preventDefault();
+    const previous = view.scale;
+    const factor = Math.exp(-event.deltaY * 0.0015);
+    view.scale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, previous * factor));
     const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    viewX = mx - (mx - viewX) * zoomLevel / oldZoom;
-    viewY = my - (my - viewY) * zoomLevel / oldZoom;
-    reRender();
+    const x = event.clientX - rect.left, y = event.clientY - rect.top;
+    view.x = x - (x - view.x) * view.scale / previous;
+    view.y = y - (y - view.y) * view.scale / previous;
+    drawInfiniteView();
   };
-
-  // Window resize → redraw
-  const onResize = () => {
-    const wrap = canvas.parentElement;
-    canvas.width = Math.max(600, wrap.clientWidth - 4);
-    canvas.height = Math.max(500, wrap.clientHeight - 4);
-    reRender();
-  };
-  window.addEventListener("resize", onResize);
+  if ("ResizeObserver" in window) new ResizeObserver(() => {
+    if (!NOTE || NOTE.kind !== "infinite") return;
+    const previous = { ...view };
+    sizeInfiniteCanvas();
+    view = previous;
+    drawInfiniteView();
+  }).observe($("canvasWrap"));
 }
 
+const esc = value => String(value).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
 // --- Event bindings ---
 const dz = $("dropzone"), fi = $("fileInput");
 dz.onclick = () => fi.click();
@@ -1089,34 +507,31 @@ $("btnReset").onclick = () => {
   $("mainPanel").classList.remove("active");
   $("toolbar").style.display = "none";
   document.body.classList.remove("loaded");
-  PENCIL_PAGES = []; SVG_CACHE = []; PENKIT_BLOCKS = []; PENCIL_MODE = false;
+  NOTE = null;
+  canvas = null;
 };
 
 /* 点阵背景切换 */
 $("btnGrid").onclick = () => {
   showDotGrid = !showDotGrid;
-  const btn = $("btnGrid");
-  btn.classList.toggle("primary", showDotGrid);
-  btn.textContent = showDotGrid ? "点阵背景" : "隐藏背景";
-  if (PENKIT_BLOCKS.length > 0 && $("mainPanel").classList.contains("active")) {
-    const canvas = $("mainCanvas");
-    const ctx = canvas.getContext("2d");
-    const stride = parseInt($("strideSelect").value) || 28;
-    renderCanvas(ctx, PENKIT_BLOCKS, stride);
-  }
+  const button = $("btnGrid");
+  button.classList.toggle("primary", showDotGrid);
+  button.textContent = showDotGrid ? "点阵背景" : "隐藏背景";
+  drawInfiniteView();
 };
 
-/* 缩放控制 */
-$("btnZoomIn").onclick = () => {
-  zoomLevel = Math.min(MAX_ZOOM, zoomLevel * 1.4);
-  const canvas = $("mainCanvas");
-  if (canvas) renderCanvas(canvas.getContext("2d"), PENKIT_BLOCKS, parseInt($("strideSelect").value) || 28);
-};
-$("btnZoomOut").onclick = () => {
-  zoomLevel = Math.max(MIN_ZOOM, zoomLevel / 1.4);
-  const canvas = $("mainCanvas");
-  if (canvas) renderCanvas(canvas.getContext("2d"), PENKIT_BLOCKS, parseInt($("strideSelect").value) || 28);
-};
-</script>
+/* 缩放控制：以画布中心为基准 */
+function zoomBy(factor) {
+  if (!NOTE || NOTE.kind !== "infinite" || !canvas) return;
+  const width = canvas.width / pixelRatio, height = canvas.height / pixelRatio;
+  const previous = view.scale;
+  view.scale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, previous * factor));
+  const cx = width / 2, cy = height / 2;
+  view.x = cx - (cx - view.x) * view.scale / previous;
+  view.y = cy - (cy - view.y) * view.scale / previous;
+  drawInfiniteView();
+}
+$("btnZoomIn").onclick = () => zoomBy(1.4);
+$("btnZoomOut").onclick = () => zoomBy(1 / 1.4);</script>
 </body>
 </html>

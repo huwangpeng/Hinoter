@@ -16,6 +16,7 @@
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";</script>
+<script src="../hinoter.js"></script>
 <style>
   :root {
     color-scheme: light;
@@ -34,7 +35,7 @@
     --card-shadow: 0 8px 24px rgba(0,0,0,.09);
     --focus: rgba(37, 99, 235, .34);
     --ok: #16a34a;
-    --radius: 6px;
+    --radius: 8px;
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
@@ -92,7 +93,7 @@
   .theme-toggle {
     position: absolute; top: 18px; right: 24px; display: inline-flex;
     align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid var(--line);
-    border-radius: 4px; background: var(--card); color: var(--ink);
+    border-radius: 6px; background: var(--card); color: var(--ink);
     font: inherit; font-size: 13px; cursor: pointer;
     transition: border-color .15s, background-color .2s, color .2s;
   }
@@ -116,7 +117,7 @@
   #dropzone p { color: var(--muted); font-size: 13px; margin-top: 6px; }
   #dropzone .btn {
     display: inline-block; margin-top: 16px; padding: 9px 22px;
-    background: var(--accent); color: var(--on-accent); border: 0; border-radius: 4px; font: inherit; font-size: 14px; cursor: pointer;
+    background: var(--accent); color: var(--on-accent); border: 0; border-radius: 6px; font: inherit; font-size: 14px; cursor: pointer;
   }
   input[type=file] { display: none; }
 
@@ -132,7 +133,7 @@
 
   [hidden] { display: none !important; }
   .btn2, .field {
-    min-height: 34px; padding: 5px 10px; border-radius: 4px; border: 1px solid var(--line);
+    min-height: 34px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line);
     background: var(--card); color: var(--ink); font: inherit; font-size: 13px;
   }
   .btn2 { cursor: pointer; white-space: nowrap; transition: background-color .16s, border-color .16s, color .16s, transform .12s; }
@@ -177,15 +178,15 @@
   #railResize:focus-visible { outline: 2px solid var(--focus); }
   .dragging-rail, .dragging-rail * { cursor: col-resize !important; user-select: none !important; }
   .dragging-rail #readerScroll { overflow-anchor: none; }
-  .page-link { display: grid; justify-items: center; gap: 6px; width: 100%; margin-bottom: 5px; padding: 8px 4px 5px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .16s, border-color .16s, color .16s; }
+  .page-link { display: grid; justify-items: center; gap: 6px; width: 100%; margin-bottom: 5px; padding: 8px 4px 5px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .16s, border-color .16s, color .16s; }
   .page-link:hover { color: var(--ink); background: var(--bg); }
   .page-link[aria-current=page] { background: var(--accent-soft); color: var(--accent); border-color: var(--focus); font-weight: 600; }
-  .page-thumb { position: relative; display: block; width: var(--thumb-width); max-width: calc(100% - 6px); aspect-ratio: var(--ar); overflow: hidden; background: #fff; box-shadow: 0 0 0 1px #8885; }
+  .page-thumb { position: relative; display: block; width: var(--thumb-width); max-width: calc(100% - 6px); aspect-ratio: var(--ar); overflow: hidden; border-radius: 4px; background: #fff; box-shadow: 0 0 0 1px #8885; }
   .page-thumb canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; animation: paper-in .22s var(--preview-ease); }
   #readerScroll { min-width: 0; flex: 1; overflow: auto; overscroll-behavior: contain; container-type: inline-size; }
   #grid { --gutter: clamp(12px, 4vw, 48px); --fit-width: min(880px, calc(100cqw - 2 * var(--gutter))); --paper-width: var(--fit-width); padding: 24px var(--gutter) 44px; min-width: 100%; width: max-content; }
   .reader-page { width: var(--paper-width); margin: 0 auto 20px; scroll-margin-top: 12px; }
-  .paper { position: relative; width: 100%; aspect-ratio: var(--ar); background: #fff; box-shadow: 0 0 0 1px var(--line), 0 2px 7px #0002; }
+  .paper { position: relative; width: 100%; aspect-ratio: var(--ar); overflow: hidden; border-radius: 5px; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 2px 7px #0002; }
   .paper canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
   .paper canvas:first-child { animation: paper-in .22s var(--preview-ease); }
   .search-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -197,7 +198,7 @@
   #layerMenu summary::-webkit-details-marker { display: none; }
   #layerMenu[open] summary { background: var(--accent-soft); color: var(--accent); }
   #layerOptions { position: absolute; top: calc(100% + 7px); right: 0; width: min(220px, 80vw); max-height: min(310px, 58dvh); overflow: auto; padding: 5px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); box-shadow: var(--card-shadow); animation: reader-in .15s ease-out; }
-  .layer-row { display: flex; align-items: center; gap: 8px; padding: 7px 6px; border-radius: 4px; font-size: 13px; cursor: pointer; }
+  .layer-row { display: flex; align-items: center; gap: 8px; padding: 7px 6px; border-radius: 6px; font-size: 13px; cursor: pointer; }
   .layer-row:hover { background: var(--bg); }
   .lname { overflow-wrap: anywhere; }
   #exportDialog { position: fixed; inset: 0; margin: auto; width: min(790px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--ink); box-shadow: var(--card-shadow); opacity: 0; transform: translateY(5px); transition: opacity .18s ease, transform .18s ease, display .18s allow-discrete, overlay .18s allow-discrete; }
@@ -216,11 +217,11 @@
   .preview-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
   .preview-head h3 { font-size: 13px; font-weight: 600; }
   #previewPage { min-width: 0; max-width: 62%; }
-  #previewPaper { height: clamp(170px, 42dvh, 360px); overflow: auto; overflow-anchor: none; overscroll-behavior-y: contain; scrollbar-gutter: stable; border: 1px solid var(--line); border-radius: 4px; background: var(--card); }
+  #previewPaper { height: clamp(170px, 42dvh, 360px); overflow: auto; overflow-anchor: none; overscroll-behavior-y: contain; scrollbar-gutter: stable; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
   #previewPaper:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   #previewImage { display: grid; gap: 12px; padding: 10px; }
   #previewImage:empty { display: none; }
-  .preview-sheet { position: relative; aspect-ratio: var(--ar); min-width: 0; background: #fff; box-shadow: 0 0 0 1px #8885; }
+  .preview-sheet { position: relative; aspect-ratio: var(--ar); min-width: 0; overflow: hidden; border-radius: 4px; background: #fff; box-shadow: 0 0 0 1px #8885; }
   .preview-sheet canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; animation: preview-in .28s cubic-bezier(.18, .84, .26, 1); }
   #previewEmpty { display: grid; place-items: center; height: 100%; color: var(--muted); font-size: 13px; }
   @keyframes preview-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
@@ -505,1091 +506,9 @@ function applyViewerLocale() {
 }
 applyViewerLocale();
 
-const POINT_STRIDE = 36;
-
-/* ---------- 通用工具 ---------- */
-const fmt = v => (+v).toFixed(3).replace(/\.?0+$/,"");
-const te = new TextEncoder();
-
-function tick() { return new Promise(r => setTimeout(r, 0)); }
-
-async function inflateRaw(bytes) {
-  const ds = new DecompressionStream("deflate-raw");
-  const stream = new Blob([bytes]).stream().pipeThrough(ds);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-async function gunzip(bytes) {
-  const ds = new DecompressionStream("gzip");
-  const stream = new Blob([bytes]).stream().pipeThrough(ds);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-async function deflate(bytes) { 
-  const cs = new CompressionStream("deflate");
-  const stream = new Blob([bytes]).stream().pipeThrough(cs);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-function u8concat(parts) {
-  let n = 0; for (const p of parts) n += p.length;
-  const out = new Uint8Array(n); let o = 0;
-  for (const p of parts) { out.set(p, o); o += p.length; }
-  return out;
-}
-function base64(bytes) {
-  let s = "";
-  const CH = 0x8000;
-  for (let i = 0; i < bytes.length; i += CH)
-    s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
-  return btoa(s);
-}
-function readZip(buf) {
-  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= 0 && i > buf.length - 65558; i--) {
-    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  }
-  if (eocd < 0) throw new Error(t("invalidArchive"));
-  const count = dv.getUint16(eocd + 10, true);
-  let ptr = dv.getUint32(eocd + 16, true);
-  const entries = {};
-  for (let k = 0; k < count; k++) {
-    if (dv.getUint32(ptr, true) !== 0x02014b50) break;
-    const method = dv.getUint16(ptr + 10, true);
-    const compSize = dv.getUint32(ptr + 20, true);
-    const nameLen = dv.getUint16(ptr + 28, true);
-    const extraLen = dv.getUint16(ptr + 30, true);
-    const commentLen = dv.getUint16(ptr + 32, true);
-    const localOff = dv.getUint32(ptr + 42, true);
-    const name = new TextDecoder().decode(buf.subarray(ptr + 46, ptr + 46 + nameLen));
-    entries[name] = { method, compSize, localOff, name };
-    ptr += 46 + nameLen + extraLen + commentLen;
-  }
-  const files = {};
-  for (const name in entries) {
-    const e = entries[name];
-    const lh = e.localOff;
-    const nl = dv.getUint16(lh + 26, true);
-    const el = dv.getUint16(lh + 28, true);
-    const dataStart = lh + 30 + nl + el;
-    const raw = buf.slice(dataStart, dataStart + e.compSize);
-    const short = name.split("/").pop();
-    files[short] = { raw, method: e.method, fullName: name };
-  }
-  return files;
-}
-
-/* ---------- PENCILENGINE 解析 ---------- */
-const PEN_TYPES = [1, 2, 3, 5];
-const validStrokeWidth = v => Number.isFinite(v) && v > 0 && v <= 100;
-
-// 16 字节原始图层 UUID -> 32 位小写十六进制（无连字符）。
-// 全 0 表示内置默认图层，其 layerId 就是字符串 "0"。
-function layerIdFromBytes(bytes, off) {
-  let hex = "", allZero = true;
-  for (let i = 0; i < 16; i++) {
-    const b = bytes[off + i];
-    if (b !== 0) allZero = false;
-    hex += b.toString(16).padStart(2, "0");
-  }
-  return allZero ? "0" : hex;
-}
-
-// 风格记录布局判定：
-//   A = 紧邻点表之前的 60 字节（hinote_1.0.4 / 1.0.5，无图层信息）
-//   B = 52 字节风格记录 + 其前 16 字节图层 UUID（hinote_1.0.6 多图层）
-// 文件头 112 处的 u32 是该文件精确的笔画（点表）数量，用来交叉验证。
-function detectStrokeLayout(bytes, u32, f32, cands) {
-  const hdrCount = bytes.length >= 116 ? u32(112) : 0;
-  let aCount = 0, bCount = 0;
-  for (const cand of cands) {
-    const soA = cand.off - 60, soB = cand.off - 52;
-    if (soA >= 0 && PEN_TYPES.includes(u32(soA + 12)) && validStrokeWidth(f32(soA + 40))) aCount++;
-    if (soB - 16 >= 0 && PEN_TYPES.includes(u32(soB)) && validStrokeWidth(f32(soB + 28))) bCount++;
-  }
-  // hdrCount 不可信（0 或超出文件可能容纳的点表数）时不能作为判据
-  const plausible = hdrCount > 0 && hdrCount <= bytes.length / 40;
-  const aMatch = plausible && aCount === hdrCount;
-  const bMatch = plausible && bCount === hdrCount;
-  if (aMatch !== bMatch) return aMatch ? "A" : "B";
-  // 两者都匹配 / 都不匹配：取有效数更多者；平票时保留旧布局 A（向后兼容）
-  return bCount > aCount ? "B" : "A";
-}
-
-function parsePencilEngine(bytes) {
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const u32 = o => dv.getUint32(o, false);
-  const f32 = o => dv.getFloat32(o, false);
-  const magic = new TextDecoder().decode(bytes.subarray(0, 12));
-  if (magic !== "PENCILENGINE") return [];
-  const finite = v => Number.isFinite(v) && -100000 < v && v < 100000;
-
-  // 第一遍：扫描并校验所有候选点表（几何过滤器与旧实现完全一致）
-  const cands = [];
-  for (let off = 60; off < bytes.length - 16; off += 4) {
-    const prefix = u32(off), count = u32(off + 4), stride = u32(off + 8), resv = u32(off + 12);
-    if (!(prefix === 0 || prefix === 2) || count < 2 || count > 16384 || stride !== POINT_STRIDE || resv !== 0) continue;
-    const ptsEnd = off + 16 + count * stride;
-    if (ptsEnd > bytes.length) continue;
-
-    const points = [], pressures = [];
-    let bad = false;
-    for (let i = 0; i < count; i++) {
-      const po = off + 16 + i * stride;
-      const x = f32(po + 4), y = f32(po + 8), p = f32(po + 16);
-      if (!finite(x) || !finite(y)) { bad = true; break; }
-      points.push([x, y]);
-      pressures.push(Number.isFinite(p) && p > 0 ? p : 0);
-    }
-    if (bad || points.length < 2) continue;
-    const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
-    if (Math.max(...xs) === Math.min(...xs) && Math.max(...ys) === Math.min(...ys)) continue;
-
-    // 压感回填
-    if (pressures.some(p => p > 0)) {
-      let last = pressures.find(p => p > 0);
-      for (let i = 0; i < pressures.length; i++) {
-        if (pressures[i] === 0) pressures[i] = last; else last = pressures[i];
-      }
-    } else pressures.fill(0.2);
-    cands.push({ off, points, pressures });
-  }
-  if (!cands.length) return [];
-
-  // 布局判定后，第二遍按选定布局读取风格记录并生成笔画
-  const layout = detectStrokeLayout(bytes, u32, f32, cands);
-  const strokes = [];
-  for (const cand of cands) {
-    const { off, points, pressures } = cand;
-    let baseWidth, penType, softness, colorValue, comps, rgbOrder, layer;
-    if (layout === "B") {
-      const so = off - 52;
-      baseWidth = f32(so + 28);
-      penType = u32(so);
-      // 新版格式没有 60 字节尾随风格，噪声候选只能用笔型 + 笔宽过滤
-      if (!PEN_TYPES.includes(penType) || !validStrokeWidth(baseWidth)) continue;
-      softness = f32(so + 20);
-      colorValue = u32(so + 4);
-      comps = [f32(so + 8), f32(so + 12), f32(so + 16)];
-      // 1.0.6 的浮点分量同样是 BGR 顺序（与旧版一致）。彩色样本
-      // 多图层测试_202610012341_5867.hinote 里最上面的「红」字存的是
-      // (0.149, 0.251, 0.910)，按 BGR 读才是红色，按 RGB 读会变成蓝色。
-      rgbOrder = false;
-      layer = layerIdFromBytes(bytes, so - 16);
-    } else {
-      const so = off - 60;
-      baseWidth = f32(so + 40);
-      if (!Number.isFinite(baseWidth) || baseWidth <= 0 || baseWidth > 100) baseWidth = 4.0;
-      penType = u32(so + 12);
-      if (!PEN_TYPES.includes(penType)) continue;
-      softness = f32(so + 32);
-      colorValue = u32(so + 8);
-      comps = [f32(so + 20), f32(so + 24), f32(so + 28)];
-      // 颜色浮点分量顺序随版本不同：新版标志为 0x01000000/0x01010000 时
-      // 普通笔/铅笔/毛笔按 RGB 存储；旧版按 BGR 存储（红蓝互换）。
-      const flag = u32(so + 4);
-      rgbOrder = flag === 0x01000000 || flag === 0x01010000;
-      layer = "0";                            // 旧版无图层信息，全部归默认图层
-    }
-
-    let color, opacity;
-    if (colorValue !== 0 && colorValue !== 0xFFFFFFFF) {
-      color = [(colorValue >> 16) & 0xFF, (colorValue >> 8) & 0xFF, colorValue & 0xFF];
-      opacity = 1.0;
-    } else if (comps.every(c => Number.isFinite(c) && 0 <= c && c <= 1) && comps.some(c => c > 0)) {
-      // 荧光笔 type5 在所有版本里都是 BGR
-      const ordered = (penType === 5 || !rgbOrder) ? [...comps].reverse() : comps;
-      color = ordered.map(c => Math.round(c * 255));
-      if (penType === 5) opacity = (Number.isFinite(softness) && softness > 0 && softness <= 1) ? softness : 0.35;
-      else if (penType === 3 && Number.isFinite(softness) && softness > 0 && softness <= 1) opacity = softness;
-      else opacity = 1.0;
-    } else { color = [0, 0, 0]; opacity = 1.0; }
-    strokes.push({ points, pressures, baseWidth, color, opacity, penType, layer });
-  }
-  return strokes;
-}
-
-/* ---------- 笔画轮廓（分段圆角胶囊，避免急转弯自交） ---------- */
-function strokeWidth(stroke, p) {
-  // 荧光笔（type 5）是标记笔宽度，旧版 hinote 记录的压感值是噪声/极小，
-  // 直接以 baseWidth 作为固定宽度渲染，避免早期文件的高亮条过细。
-  if (stroke.penType === 5) return Math.max(0.1, stroke.baseWidth * 0.8);
-  return Math.max(0.1, p * stroke.baseWidth * 0.8);
-}
-
-function cleanStrokeSamples(stroke) {
-  const points = [], pressures = [];
-  const minDistance = Math.max(0.01, stroke.baseWidth * 0.005);
-  for (let i = 0; i < stroke.points.length; i++) {
-    const point = stroke.points[i];
-    if (!Number.isFinite(point[0]) || !Number.isFinite(point[1])) continue;
-    let pressure = Number.isFinite(stroke.pressures[i]) && stroke.pressures[i] > 0
-      ? stroke.pressures[i]
-      : (pressures.length ? pressures[pressures.length - 1] : 0.2);
-    if (points.length) {
-      const previous = points[points.length - 1];
-      if (Math.hypot(point[0] - previous[0], point[1] - previous[1]) < minDistance) {
-        points[points.length - 1] = point;
-        pressures[pressures.length - 1] = (pressures[pressures.length - 1] + pressure) / 2;
-        continue;
-      }
-    }
-    points.push(point);
-    pressures.push(pressure);
-  }
-  if (pressures.length >= 3 && stroke.penType !== 5) {
-    const smoothed = pressures.slice();
-    for (let i = 1; i < pressures.length - 1; i++)
-      smoothed[i] = (pressures[i - 1] + 2 * pressures[i] + pressures[i + 1]) / 4;
-    return { points, pressures: smoothed };
-  }
-  return { points, pressures };
-}
-
-function angleBetween(ax, ay, bx, by) {
-  const length = Math.hypot(ax, ay) * Math.hypot(bx, by);
-  if (length < 1e-9) return 0;
-  const cosine = Math.max(-1, Math.min(1, (ax * bx + ay * by) / length));
-  return Math.acos(cosine);
-}
-
-function smoothStrokeSamples(points, pressures) {
-  if (points.length < 3) return { points, pressures };
-
-  const tangents = points.map((point, index) => {
-    if (index === 0) {
-      return [points[1][0] - point[0], points[1][1] - point[1]];
-    }
-    if (index === points.length - 1) {
-      return [point[0] - points[index - 1][0], point[1] - points[index - 1][1]];
-    }
-    const previousDistance = Math.hypot(
-      point[0] - points[index - 1][0], point[1] - points[index - 1][1]
-    );
-    const nextDistance = Math.hypot(
-      points[index + 1][0] - point[0], points[index + 1][1] - point[1]
-    );
-    const dx = points[index + 1][0] - points[index - 1][0];
-    const dy = points[index + 1][1] - points[index - 1][1];
-    const length = Math.hypot(dx, dy);
-    if (length < 1e-9) return [0, 0];
-    const magnitude = Math.min(previousDistance, nextDistance);
-    return [dx / length * magnitude, dy / length * magnitude];
-  });
-
-  const smoothPoints = [], smoothPressures = [];
-  for (let index = 0; index < points.length - 1; index++) {
-    const p0 = points[index], p1 = points[index + 1];
-    const currentX = p1[0] - p0[0], currentY = p1[1] - p0[1];
-    let curvature = 0;
-    if (index > 0) {
-      curvature = Math.max(curvature, angleBetween(
-        p0[0] - points[index - 1][0], p0[1] - points[index - 1][1], currentX, currentY
-      ));
-    }
-    if (index + 2 < points.length) {
-      curvature = Math.max(curvature, angleBetween(
-        currentX, currentY, points[index + 2][0] - p1[0], points[index + 2][1] - p1[1]
-      ));
-    }
-    const subdivisions = Math.max(1, Math.min(8, Math.ceil(curvature / (Math.PI / 12))));
-    for (let step = 0; step < subdivisions; step++) {
-      const t = step / subdivisions;
-      const t2 = t * t, t3 = t2 * t;
-      const h00 = 2 * t3 - 3 * t2 + 1;
-      const h10 = t3 - 2 * t2 + t;
-      const h01 = -2 * t3 + 3 * t2;
-      const h11 = t3 - t2;
-      smoothPoints.push([
-        h00 * p0[0] + h10 * tangents[index][0] + h01 * p1[0] + h11 * tangents[index + 1][0],
-        h00 * p0[1] + h10 * tangents[index][1] + h01 * p1[1] + h11 * tangents[index + 1][1],
-      ]);
-      smoothPressures.push(pressures[index] + (pressures[index + 1] - pressures[index]) * t);
-    }
-  }
-  smoothPoints.push(points[points.length - 1]);
-  smoothPressures.push(pressures[pressures.length - 1]);
-  return { points: smoothPoints, pressures: smoothPressures };
-}
-
-function circleContour(center, radius, steps = 16) {
-  const contour = [];
-  for (let i = 0; i < steps; i++) {
-    const angle = Math.PI * 2 * i / steps;
-    contour.push([center[0] + Math.cos(angle) * radius, center[1] + Math.sin(angle) * radius]);
-  }
-  return contour;
-}
-
-function capsuleContour(p0, p1, r0, r1, capSteps = 6) {
-  const angle = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]);
-  const contour = [
-    [p0[0] + Math.cos(angle + Math.PI / 2) * r0, p0[1] + Math.sin(angle + Math.PI / 2) * r0],
-    [p1[0] + Math.cos(angle + Math.PI / 2) * r1, p1[1] + Math.sin(angle + Math.PI / 2) * r1],
-  ];
-  for (let step = 1; step <= capSteps; step++) {
-    const a = angle + Math.PI / 2 - Math.PI * step / capSteps;
-    contour.push([p1[0] + Math.cos(a) * r1, p1[1] + Math.sin(a) * r1]);
-  }
-  contour.push([
-    p0[0] + Math.cos(angle - Math.PI / 2) * r0,
-    p0[1] + Math.sin(angle - Math.PI / 2) * r0,
-  ]);
-  for (let step = 1; step <= capSteps; step++) {
-    const a = angle - Math.PI / 2 - Math.PI * step / capSteps;
-    contour.push([p0[0] + Math.cos(a) * r0, p0[1] + Math.sin(a) * r0]);
-  }
-  return contour;
-}
-
-/* 相邻采样点几乎共线、半宽几乎不变时并成一段长胶囊，轮廓数量少一个数量级。
-   阈值按页面单位给出：页面宽恒为 1000 单位，150 dpi 下 1 单位约 2 像素，
-   0.06 单位的中轴偏差只有 0.12 像素，肉眼分辨不出。与
-   src/hinote_vector_export.py 的 CAPSULE_MERGE_* 常量保持一致。 */
-const CAPSULE_MERGE_DEVIATION = 0.06;
-const CAPSULE_MERGE_RADIUS = 0.05;
-const CAPSULE_MERGE_LIMIT = 48;
-
-function strokeSamples(stroke) {
-  const cleaned = cleanStrokeSamples(stroke);
-  const samples = smoothStrokeSamples(cleaned.points, cleaned.pressures);
-  const points = samples.points, pressures = samples.pressures;
-  if (!points.length) return { points: [], radii: [] };
-  const minRadius = Math.max(0.05, stroke.baseWidth * 0.04);
-  return { points, radii: pressures.map(p => Math.max(minRadius, strokeWidth(stroke, p) / 2)) };
-}
-
-// start..end 之间的采样能否用一条直胶囊近似（中轴与半径偏差都在阈值内）
-function capsuleFits(points, radii, start, end) {
-  const [ax, ay] = points[start], [bx, by] = points[end];
-  const dx = bx - ax, dy = by - ay;
-  const spanSquared = dx * dx + dy * dy;
-  const span = Math.sqrt(spanSquared);
-  const r0 = radii[start], r1 = radii[end];
-  for (let i = start + 1; i < end; i++) {
-    const [px, py] = points[i];
-    let distance, t;
-    if (span > 1e-9) {
-      t = ((px - ax) * dx + (py - ay) * dy) / spanSquared;
-      t = t < 0 ? 0 : t > 1 ? 1 : t;
-      distance = Math.abs(dx * (ay - py) - (ax - px) * dy) / span;
-    } else {
-      t = 0;
-      distance = Math.hypot(px - ax, py - ay);
-    }
-    if (distance > CAPSULE_MERGE_DEVIATION) return false;
-    if (Math.abs(r0 + (r1 - r0) * t - radii[i]) > CAPSULE_MERGE_RADIUS) return false;
-  }
-  return true;
-}
-
-// 把整笔拆成相互重叠的圆角胶囊，避免闭合轮廓在急转弯处自交；能合并的段先合并
-function strokeCapsules(stroke) {
-  const { points, radii } = strokeSamples(stroke);
-  if (!points.length) return [];
-  if (points.length === 1) {
-    const [x, y] = points[0];
-    return [{ x0: x, y0: y, x1: x, y1: y, r0: radii[0], r1: radii[0] }];
-  }
-  const capsules = [];
-  let index = 0;
-  while (index < points.length - 1) {
-    let end = index + 1;
-    while (end < points.length - 1 && end - index < CAPSULE_MERGE_LIMIT) {
-      const candidate = end + 1;
-      if (!capsuleFits(points, radii, index, candidate)) break;
-      end = candidate;
-    }
-    const [x0, y0] = points[index], [x1, y1] = points[end];
-    if (Math.hypot(x1 - x0, y1 - y0) < 1e-6) { index = end; continue; }
-    capsules.push({ x0, y0, x1, y1, r0: radii[index], r1: radii[end] });
-    index = end;
-  }
-  return capsules;
-}
-
-// 旧的逐段胶囊算法：每两个相邻采样点一个胶囊（--outline classic 等价实现）
-function classicCapsuleContours(stroke) {
-  const { points, radii } = strokeSamples(stroke);
-  if (!points.length) return [];
-  if (points.length === 1) return [circleContour(points[0], radii[0])];
-  const contours = [];
-  for (let i = 0; i < points.length - 1; i++) {
-    if (Math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]) < 1e-6) continue;
-    contours.push(capsuleContour(points[i], points[i + 1], radii[i], radii[i + 1]));
-  }
-  return contours;
-}
-
-function strokeContours(stroke, mode = OUTLINE_MODE) {
-  if (mode === "classic") return classicCapsuleContours(stroke);
-  const contours = [];
-  for (const c of strokeCapsules(stroke)) {
-    if (Math.hypot(c.x1 - c.x0, c.y1 - c.y0) < 1e-6) contours.push(circleContour([c.x0, c.y0], c.r0));
-    else contours.push(capsuleContour([c.x0, c.y0], [c.x1, c.y1], c.r0, c.r1));
-  }
-  return contours;
-}
-
-// 路径坐标的紧凑写法：两位小数、省略前导零（SVG 允许写 ".5"）
-function fmtGeo(value) {
-  let text = value.toFixed(2);
-  if (text.endsWith("0")) text = text.replace(/\.?0+$/, "");
-  if (text === "" || text === "-" || text === "-0") return "0";
-  if (text.startsWith("0.")) return text.slice(1);
-  if (text.startsWith("-0.")) return "-" + text.slice(2);
-  return text;
-}
-
-// 数字之间可以省掉空格：后一个数字带负号时不留分隔
-function numberText(...values) {
-  let text = "";
-  for (const value of values) {
-    const token = fmtGeo(value);
-    if (text && !token.startsWith("-")) text += " ";
-    text += token;
-  }
-  return text;
-}
-
-// 把一笔的胶囊轮廓拼成一条 path：相对坐标 + 两位小数，每 16 段绝对重锚一次，
-// 免得增量的四舍五入沿长笔画一路累积。
-// 旧的绝对坐标写法（三位小数），与 --outline classic 的导出保持一致
-function classicPathData(contours) {
-  const subpaths = [];
-  for (const contour of contours) {
-    if (!contour.length) continue;
-    let d = `M ${fmt(contour[0][0])} ${fmt(contour[0][1])}`;
-    for (let i = 1; i < contour.length; i++) d += ` L ${fmt(contour[i][0])} ${fmt(contour[i][1])}`;
-    subpaths.push(d + " Z");
-  }
-  return subpaths.join(" ");
-}
-
-function svgPathData(contours, mode = OUTLINE_MODE) {
-  if (mode === "classic") return classicPathData(contours);
-  const parts = [];
-  let cursor = null;
-  contours.forEach((contour, index) => {
-    if (!contour.length) return;
-    const start = contour[0];
-    if (!cursor || index % 16 === 0) parts.push("M" + numberText(start[0], start[1]));
-    else parts.push("m" + numberText(start[0] - cursor[0], start[1] - cursor[1]));
-    let previous = start;
-    for (let i = 1; i < contour.length; i++) {
-      parts.push("l" + numberText(contour[i][0] - previous[0], contour[i][1] - previous[1]));
-      previous = contour[i];
-    }
-    parts.push("z");
-    cursor = start;
-  });
-  return parts.join("");
-}
-
-const isHighlighter = s => s.penType === 5 || s.opacity < 1.0;
-const colorHex = c => "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");
-
-/* 图层绘制顺序：按 layers（下 -> 上）依次分组，隐藏图层整体跳过；
-   同一图层内仍然是荧光笔先画、不透明笔迹后画，与旧版单图层行为一致。 */
-function strokesInPaintOrder(page) {
-  const layers = page.layers && page.layers.length ? page.layers : null;
-  const byLayer = layers ? layers.map(() => []) : null;
-  const rest = [];
-  for (const s of page.strokes) {
-    const i = s.layerIndex;
-    if (byLayer && Number.isInteger(i) && byLayer[i]) byLayer[i].push(s); else rest.push(s);
-  }
-  const out = [];
-  const append = list => {
-    for (const s of list.slice().sort((a, b) => (isHighlighter(a) ? 0 : 1) - (isHighlighter(b) ? 0 : 1))) out.push(s);
-  };
-  if (byLayer) for (let i = 0; i < layers.length; i++) if (layers[i].visible) append(byLayer[i]);
-  append(rest);
-  return out;
-}
-
-/* ---------- 背景网格 ---------- */
-const GRID_COLOR = "#dddddd";
-const GRID_LINE_WIDTH = 0.8, DOT_RADIUS = 1.3;
-const BACKGROUND_GRIDS = {
-  base2: { type: "grid",   spacing: 101.0, x0: 102, y0: 101 },
-  base3: { type: "grid",   spacing: 58.3,  x0: 62,  y0: 59 },
-  base4: { type: "hlines", spacing: 75.0,  x0: 0,   y0: 71 },
-  base5: { type: "hlines", spacing: 47.0,  x0: 0,   y0: 47 },
-  base6: { type: "dots",   spacing: 33.0,  x0: 18,  y0: 17 },
-};
-
-function gridSvg(spec, width, height) {
-  const els = [];
-  const { type, spacing, x0, y0 } = spec;
-  if (type === "hlines" || type === "grid") {
-    for (let y = y0; y < height; y += spacing)
-      els.push(`<line x1="0" y1="${fmt(y)}" x2="${fmt(width)}" y2="${fmt(y)}" stroke="${GRID_COLOR}" stroke-width="${GRID_LINE_WIDTH}"/>`);
-  }
-  if (type === "grid") {
-    for (let x = x0; x < width; x += spacing)
-      els.push(`<line x1="${fmt(x)}" y1="0" x2="${fmt(x)}" y2="${fmt(height)}" stroke="${GRID_COLOR}" stroke-width="${GRID_LINE_WIDTH}"/>`);
-  } else if (type === "dots") {
-    for (let y = y0; y < height; y += spacing)
-      for (let x = x0; x < width; x += spacing)
-        els.push(`<circle cx="${fmt(x)}" cy="${fmt(y)}" r="${DOT_RADIUS}" fill="${GRID_COLOR}"/>`);
-  }
-  return els;
-}
-
-/* ---------- 页面构建 ---------- */
-function pageColor(v) {
-  const c = v >>> 0;
-  return [(c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF];
-}
-
-function parseTextElement(el, width, height) {
-  const html = el.html || "";
-  const scale = el.scale || 1.0;
-  let srcDpi = 400;
-  try { srcDpi = parseInt(JSON.parse(el.data1 || "{}").sourceDpi) || 400; } catch (e) {}
-  const lines = [];
-  for (const lineHtml of html.split("<br>")) {
-    const m = /<font color\s*=\s*"#([0-9a-fA-F]+)">.*?<hw_font size\s*=\s*"([^"]+)">([\s\S]*?)<\/hw_font>/.exec(lineHtml);
-    if (!m) continue;
-    const col = m[1], size = parseFloat(m[2]);
-    const text = m[3].replace(/<[^>]+>/g, "").replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d));
-    const a = col.length >= 8 ? parseInt(col.slice(0, 2), 16) : 255;
-    if (a < 128) continue;
-    const r = col.length >= 6 ? parseInt(col.slice(2, 4), 16) : 0;
-    const g = col.length >= 6 ? parseInt(col.slice(4, 6), 16) : 0;
-    const b = col.length >= 6 ? parseInt(col.slice(6, 8), 16) : 0;
-    const fontPx = size * scale * srcDpi / 24;
-    lines.push({ text, r, g, b, fs: fontPx });
-  }
-  if (!lines.length) return null;
-  return {
-    lines,
-    x: Math.max(0, (el.positionX || 0) * width),
-    y: Math.max(0, (el.positionY || 0) * height),
-    width: (el.width || 1) * width,
-    height: (el.height || 1) * height,
-  };
-}
-
-/* ---------- 图层元数据（hinote_1.0.6 多图层） ---------- */
-// 笔记/页面 data1 里的图层相关字段都是「JSON 字符串里的 JSON 字符串」（双重编码），
-// 统一用这里的安全解析，任何一层坏掉都不影响旧格式。
-function safeJson(text) {
-  if (typeof text !== "string" || !text) return null;
-  try { return JSON.parse(text); } catch (e) { return null; }
-}
-function jsonArrayOf(text) {
-  const v = typeof text === "string" ? safeJson(text) : text;
-  return Array.isArray(v) ? v : [];
-}
-// canvasLayerList / bindLayerInfos -> { layerId: {name, visible, locked, isDelete} }
-function layerInfosFromList(list) {
-  const map = {};
-  for (const info of list) {
-    if (!info || typeof info !== "object") continue;
-    const id = String(info.layerId ?? "0");
-    map[id] = {
-      id,
-      name: typeof info.name === "string" && info.name ? info.name : "",
-      visible: (info.visibleStatus ?? 1) !== 0,
-      locked: !!info.lockStatus,
-      isDelete: !!info.isDelete,
-    };
-  }
-  return map;
-}
-// 笔记级 data1 -> { order: [layerId...]（下 -> 上）, infos: {...} }
-function parseNoteLayerMeta(noteData1) {
-  const d1 = safeJson(noteData1) || {};
-  const infos = layerInfosFromList(jsonArrayOf(d1.canvasLayerList));
-  const ordered = jsonArrayOf(d1.layerOrderedInfo).map(String);
-  const order = [], seen = new Set();
-  for (const id of ordered) {
-    if (id && !seen.has(id)) { seen.add(id); order.push(id); }
-  }
-  // layerOrderedInfo 缺失/不全时，用 canvasLayerList 的声明顺序补齐
-  for (const id in infos) {
-    if (!seen.has(id)) { seen.add(id); order.push(id); }
-  }
-  return { order, infos };
-}
-// 图层显示名：内置默认图层固定为「默认图层」，其余按最顶层序号回退为「图层 n」
-const defaultLayerName = (id, index) => id === "0" ? t("defaultLayer") : t("layerNumber", { index });
-
-// 解析某一页的图层顺序，并把 layerIndex 写回每条笔画。
-// 顺序规则：bindLayerIds（页面绑定，下 -> 上）优先，否则用笔记级 layerOrderedInfo；
-// 笔画里出现但元数据缺失的图层追加到最顶层，保证任何笔画都不会被丢掉。
-function resolvePageLayers(noteMeta, pageData, strokes) {
-  const d1 = safeJson(pageData.data1) || {};
-  const bindIds = jsonArrayOf(d1.bindLayerIds).map(String);
-  const infos = { ...((noteMeta && noteMeta.infos) || {}), ...layerInfosFromList(jsonArrayOf(d1.bindLayerInfos)) };
-  const order = [], seen = new Set();
-  const push = id => { if (id && !seen.has(id)) { seen.add(id); order.push(id); } };
-  if (bindIds.length) {
-    for (const id of bindIds) if (!infos[id] || !infos[id].isDelete) push(id);
-  } else {
-    for (const id of ((noteMeta && noteMeta.order) || [])) if (!infos[id] || !infos[id].isDelete) push(id);
-  }
-  for (const s of strokes) push(s.layer || "0");
-  if (!order.length) push("0");   // 旧格式：只有默认图层
-
-  const layers = order.map((id, index) => {
-    const info = infos[id];
-    return {
-      id,
-      name: (info && info.name) || defaultLayerName(id, index),
-      visible: info ? info.visible : true,
-      locked: info ? info.locked : false,
-      count: 0,
-    };
-  });
-  const layerIndex = {};
-  layers.forEach((l, i) => { layerIndex[l.id] = i; });
-  for (const s of strokes) {
-    const i = layerIndex[s.layer || "0"];
-    s.layerIndex = i;
-    layers[i].count++;
-  }
-  return layers;
-}
-
-// 旧格式（无任何图层元数据）等价于只有默认图层
-async function buildPage(pageData, files, bkgMap, noteLayers) {
-  const ratio = pageData.pageRatio || 0.706;
-  // 笔迹坐标系水平宽度恒为 1000；横向时 height=1000*ratio（长边水平），
-  // 纵向时 height=1000/ratio。横向若取 width=1000/ratio 会让笔迹只占 70%≈2/3。
-  const width = 1000.0;
-  let height;
-  if (pageData.pageOrientation === 1) {
-    height = 1000.0 * ratio;   // 横向：长边水平 1000，垂直=1000*ratio
-  } else {
-    height = 1000.0 / ratio;   // 纵向：水平 1000，垂直=1000/ratio
-  }
-  const images = [], texts = [];
-  let pdfText = [];
-
-  // 背景：PDF 导入页（bkgAttachmentId -> *_pdf）或图像导入页（-> *_image）。
-  // 解析为满页 JPEG，插入 images 首位（先绘制=最底层），笔迹/文本叠在其上。
-  const bkgId = pageData.bkgAttachmentId || "";
-  if (bkgId && bkgMap && bkgMap[bkgId]) {
-    const bkgName = bkgMap[bkgId];
-    const entry = files[bkgName];
-    if (entry) {
-      const d = await entry.bytes();
-      let bd = null, bm = null;
-      if (bkgName.endsWith("_pdf")) {
-        const idx = pageData.bkgAttachmentIndex || 0;
-        const result = await renderPdfPage(d, idx, width, height);
-        if (result) {
-          pdfText = result.text;
-          images.push({ data: result.data, mime: "image/jpeg", x: result.x, y: result.y, width: result.width, height: result.height, angle: 0 });
-        }
-      } else if (bkgName.endsWith("_image")) {
-        if (d[0] === 0xFF && d[1] === 0xD8) { bd = d; bm = "image/jpeg"; }
-        else if (d[0] === 0x89 && d[1] === 0x50) { bd = d; bm = "image/png"; }
-      }
-      if (bd) images.push({ data: bd, mime: bm, x: 0, y: 0, width, height, angle: 0 });
-    }
-  }
-
-  const els = (pageData.pageElement || []).slice().sort((a, b) => (a.positionZ || 0) - (b.positionZ || 0));
-  for (const el of els) {
-    if (el.elementType === 1) {
-      const short = (el.filePath || "").split(/[\\/]/).pop();
-      const entry = files[short];
-      if (!entry) continue;
-      const data = await entry.bytes();
-      let mime = null;
-      if (data[0] === 0xFF && data[1] === 0xD8) mime = "image/jpeg";
-      else if (data[0] === 0x89 && data[1] === 0x50) mime = "image/png";
-      if (!mime) continue;
-      images.push({
-        data, mime,
-        x: (el.positionX || 0) * width, y: (el.positionY || 0) * height,
-        width: (el.width || 1) * width, height: (el.height || 1) * height,
-        angle: el.angle || 0,
-      });
-    } else if (el.elementType === 0) {
-      const t = parseTextElement(el, width, height);
-      if (t) texts.push(t);
-    }
-  }
-  const strokes = [];
-  let isInfinite = false;
-  for (const att of (pageData.attachment || [])) {
-    const short = (att.filePath || "").split(/[\\/]/).pop();
-    const entry = files[short];
-    if (!entry) continue;
-    const data = await entry.bytes();
-    const magic = new TextDecoder().decode(data.subarray(0, 12));
-    if (magic === "PENCILENGINE") strokes.push(...parsePencilEngine(data));
-    if (magic === "PENKITINFENG") isInfinite = true;
-  }
-  const layers = resolvePageLayers(noteLayers, pageData, strokes);
-  return {
-    name: "page-" + (pageData.pageNumber || 0),
-    number: pageData.pageNumber || 0,
-    width, height,
-    isLandscape: width > height,
-    background: pageColor(pageData.pageColor ?? -1),
-    backgroundTemplate: pageData.background || "",
-    strokes, images, texts, layers, isInfinite, pdfText,
-  };
-}
-
-/* ---------- SVG 生成 ---------- */
-const NOTE_FONT = "Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif";
-function svgDocument(title, page, mode = OUTLINE_MODE, pixelWidth = page.width, pixelHeight = page.height) {
-  const parts = [];
-  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="${fmt(pixelWidth)}" height="${fmt(pixelHeight)}" viewBox="0 0 ${fmt(page.width)} ${fmt(page.height)}">`);
-  parts.push(`<rect width="${fmt(page.width)}" height="${fmt(page.height)}" fill="${colorHex(page.background)}"/>`);
-  const spec = BACKGROUND_GRIDS[page.backgroundTemplate];
-  if (spec) parts.push(...gridSvg(spec, page.width, page.height));
-  for (const im of page.images) {
-    const b64 = base64(im.data);
-    let tf = "";
-    if (im.angle % 360) {
-      const cx = im.x + im.width / 2, cyy = im.y + im.height / 2;
-      tf = ` transform="rotate(${fmt(im.angle)} ${fmt(cx)} ${fmt(cyy)})"`;
-    }
-    parts.push(`<image href="data:${im.mime};base64,${b64}" x="${fmt(im.x)}" y="${fmt(im.y)}" width="${fmt(im.width)}" height="${fmt(im.height)}"${tf}/>`);
-  }
-  for (const t of page.texts) {
-    const tspans = t.lines.map((ln, i) => {
-      const by = t.y + ln.fs * (1 + 1.2 * i);
-      const x = i === 0 ? t.x : t.x + t.width * 0.02;
-      const esc = ln.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      return `<tspan x="${fmt(x)}" y="${fmt(by)}" style="fill:rgb(${ln.r},${ln.g},${ln.b});font-size:${fmt(ln.fs)}px">${esc}</tspan>`;
-    }).join("");
-    parts.push(`<text xml:space="preserve" font-family="${NOTE_FONT}">${tspans}</text>`);
-  }
-  const ordered = strokesInPaintOrder(page);
-  for (const s of ordered) {
-    const d = svgPathData(strokeContours(s, mode), mode);
-    if (!d) continue;
-    parts.push(`<path d="${d}" fill="${colorHex(s.color)}" fill-opacity="${fmt(s.opacity)}"/>`);
-  }
-  parts.push("</svg>");
-  return parts.join("\n");
-}
-
-/* ============================================================
- * PDF 导出（from-scratch 写入器，与 Python 版一致）
- * 文本经 Canvas 高分辨率栅格后作为图片嵌入（保证中文显示）。
- * ============================================================ */
-
-function jpegSize(data) {
-  let off = 2;
-  const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  while (off + 9 < data.length) {
-    if (data[off] !== 0xFF) { off++; continue; }
-    const marker = data[off + 1]; off += 2;
-    if (marker === 0xD8 || marker === 0xD9 || (marker >= 0xD0 && marker <= 0xD7)) continue;
-    const len = dv.getUint16(off, false);
-    if ([0xC0,0xC1,0xC2,0xC3,0xC5,0xC6,0xC7,0xC9,0xCA,0xCB,0xCD,0xCE,0xCF].includes(marker)) {
-      return { width: dv.getUint16(off + 5, false), height: dv.getUint16(off + 3, false) };
-    }
-    off += len;
-  }
-  return { width: 1, height: 1 };
-}
-
-/* 使用 pdf.js 渲染 PDF 页面为图像，保持原始宽高比（contain 模式）并居中 */
-async function renderPdfPage(pdfBytes, pageIndex, targetWidth, targetHeight) {
-  if (typeof pdfjsLib === "undefined") {
-    console.warn("pdf.js not loaded, cannot render PDF background");
-    return null;
-  }
-  const task = pdfjsLib.getDocument({ data: pdfBytes.slice(0), isEvalSupported: false });
-  try {
-    const pdf = await task.promise;
-    if (pageIndex < 0 || pageIndex >= pdf.numPages) return null;
-    const page = await pdf.getPage(pageIndex + 1);
-    const vp = page.getViewport({ scale: 1 });
-    const scale = Math.min(targetWidth / vp.width, targetHeight / vp.height);
-    const viewport = page.getViewport({ scale });
-    const x = (targetWidth - viewport.width) / 2, y = (targetHeight - viewport.height) / 2;
-    const canvas = document.createElement("canvas");
-    canvas.width = viewport.width; canvas.height = viewport.height;
-    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.92));
-    const text = [];
-    try {
-      const content = await page.getTextContent();
-      for (const item of content.items) {
-        if (!item.str?.trim()) continue;
-        const t = pdfjsLib.Util.transform(viewport.transform, item.transform);
-        const vertical = content.styles[item.fontName]?.vertical;
-        text.push({ text: item.str, x: x + t[4], y: y + t[5],
-          width: (vertical ? item.height : item.width) * scale,
-          height: Math.hypot(t[2], t[3]), angle: Math.atan2(t[1], t[0]) * 180 / Math.PI + (vertical ? 90 : 0) });
-      }
-    } catch (err) {
-      console.warn("Unable to read PDF background text", err);
-    }
-    return { data: new Uint8Array(await blob.arrayBuffer()), x, y, width: viewport.width, height: viewport.height, text };
-  } finally {
-    await task.destroy();
-  }
-}
-
-async function imageToRgba(data, mime) {
-  const blob = new Blob([data], { type: mime });
-  const bmp = await createImageBitmap(blob);
-  const cv = document.createElement("canvas");
-  cv.width = bmp.width; cv.height = bmp.height;
-  const ctx = cv.getContext("2d");
-  ctx.drawImage(bmp, 0, 0);
-  const id = ctx.getImageData(0, 0, cv.width, cv.height);
-  const rgb = new Uint8Array(cv.width * cv.height * 3);
-  const alpha = new Uint8Array(cv.width * cv.height);
-  let hasAlpha = false;
-  for (let i = 0, j = 0; i < id.data.length; i += 4, j++) {
-    rgb[j * 3] = id.data[i]; rgb[j * 3 + 1] = id.data[i + 1]; rgb[j * 3 + 2] = id.data[i + 2];
-    alpha[j] = id.data[i + 3];
-    if (id.data[i + 3] < 255) hasAlpha = true;
-  }
-  return { width: cv.width, height: cv.height, rgb, alpha: hasAlpha ? alpha : null };
-}
-
-// 把文本块栅格为高分辨率 RGBA 图（PDF 中文用）
-function rasterizeTextElement(t) {
-  const SCALE = 3;
-  const lines = t.lines;
-  const fs = lines[0].fs;
-  const cv = document.createElement("canvas");
-  // 高度：最后一行基线 + 一个字体高度的余量
-  const contentH = fs * (1 + 1.2 * (lines.length - 1)) + fs * 0.55;
-  cv.width = Math.max(2, Math.ceil(t.width * SCALE));
-  cv.height = Math.max(2, Math.ceil(contentH * SCALE));
-  const ctx = cv.getContext("2d");
-  lines.forEach((ln, i) => {
-    const by = t.y0local ?? (ln.fs * (1 + 1.2 * i));  // 局部坐标基线
-    const baseLocal = ln.fs * (1 + 1.2 * i);
-    const x = (i === 0 ? 0 : t.width * 0.02) * SCALE;
-    ctx.fillStyle = `rgb(${ln.r},${ln.g},${ln.b})`;
-    ctx.font = `${ln.fs * SCALE}px "SimHei","Microsoft YaHei","PingFang SC",sans-serif`;
-    ctx.textBaseline = "alphabetic";
-    ctx.fillText(ln.text, x, baseLocal * SCALE);
-  });
-  const id = ctx.getImageData(0, 0, cv.width, cv.height);
-  const rgb = new Uint8Array(cv.width * cv.height * 3);
-  const alpha = new Uint8Array(cv.width * cv.height);
-  for (let i = 0, j = 0; i < id.data.length; i += 4, j++) {
-    rgb[j * 3] = id.data[i]; rgb[j * 3 + 1] = id.data[i + 1]; rgb[j * 3 + 2] = id.data[i + 2];
-    alpha[j] = id.data[i + 3];
-  }
-  return { width: cv.width, height: cv.height, rgb, alpha, pageW: t.width, pageH: contentH, pageX: t.x, pageY: t.y };
-}
-
-function gridPdfCommands(spec, width, height) {
-  const cmds = [];
-  const [r, g, b] = [221 / 255, 221 / 255, 221 / 255];
-  if (spec.type === "hlines" || spec.type === "grid") {
-    cmds.push(`${fmt(r)} ${fmt(g)} ${fmt(b)} RG`, `${GRID_LINE_WIDTH} w`);
-    for (let y = spec.y0; y < height; y += spec.spacing) {
-      const py = height - y;
-      cmds.push(`0 ${fmt(py)} m ${fmt(width)} ${fmt(py)} l S`);
-    }
-    if (spec.type === "grid") {
-      for (let x = spec.x0; x < width; x += spec.spacing)
-        cmds.push(`${fmt(x)} 0 m ${fmt(x)} ${fmt(height)} l S`);
-    }
-  } else if (spec.type === "dots") {
-    cmds.push(`${fmt(r)} ${fmt(g)} ${fmt(b)} rg`);
-    const side = DOT_RADIUS * 2;
-    for (let y = spec.y0; y < height; y += spec.spacing) {
-      const py = height - y;
-      for (let x = spec.x0; x < width; x += spec.spacing)
-        cmds.push(`${fmt(x - DOT_RADIUS)} ${fmt(py - DOT_RADIUS)} ${fmt(side)} ${fmt(side)} re f`);
-    }
-  }
-  return cmds;
-}
-
-async function buildPdf(pages, onProgress, mode = OUTLINE_MODE) {
-  // 预解码所有图片 + 栅格化所有文本（异步）
-  for (let pi = 0; pi < pages.length; pi++) {
-    const page = pages[pi];
-    page._pdfImages = [];
-    for (const im of page.images) {
-      if (im.mime === "image/jpeg") {
-        const { width, height } = jpegSize(im.data);
-        page._pdfImages.push({ kind: "jpeg", data: im.data, width, height, x: im.x, y: im.y, w: im.width, h: im.height, angle: im.angle });
-      } else if (im.mime === "image/png") {
-        const r = await imageToRgba(im.data, im.mime);
-        page._pdfImages.push({ kind: "png", ...r, x: im.x, y: im.y, w: im.width, h: im.height, angle: im.angle });
-      }
-    }
-    for (const t of page.texts) {
-      const r = rasterizeTextElement(t);
-      page._pdfImages.push({ kind: "png", ...r, x: r.pageX, y: r.pageY, w: r.pageW, h: r.pageH, angle: 0, isText: true });
-    }
-    if (onProgress) await onProgress(60 + Math.round(20 * (pi + 1) / pages.length));
-  }
-
-  const objects = [te.encode("<< /Type /Catalog /Pages 2 0 R /Metadata 3 0 R >>"), new Uint8Array(0)];
-  // Document info (object 2)
-  const now = new Date();
-  const pad = n => String(n).padStart(2, "0");
-  const ts = `D:${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}+08'00'`;
-  objects.push(te.encode(`<< /Title (Hinoter Export) /Author (Hinoter) /Subject (Huawei Hinote Vector Export) /Producer (Hinoter) /Creator (Hinote Vector Export) /CreationDate (${ts}) /ModDate (${ts}) >>`));
-  // XMP metadata (object 3)
-  const xmp = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/">\n<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n<rdf:Description rdf:about=""\n xmlns:dc="http://purl.org/dc/elements/1.1/"\n xmlns:xmp="http://ns.adobe.com/xap/1.0/"\n xmlns:pdf="http://ns.adobe.com/pdf/1.3/">\n <dc:title><rdf:Alt><rdf:li xml:lang="x-default">Hinoter Export</rdf:li></rdf:Alt></dc:title>\n <dc:creator><rdf:Seq><rdf:li>Hinoter</rdf:li></rdf:Seq></dc:creator>\n <xmp:CreateDate>${ts}</xmp:CreateDate>\n <xmp:ModifyDate>${ts}</xmp:ModifyDate>\n <pdf:Producer>Hinoter</pdf:Producer>\n</rdf:Description>\n</rdf:RDF>\n</x:xmpmeta>\n<?xpacket end="w"?>\n`;
-  objects.push(u8concat([te.encode(`<< /Type /Metadata /Subtype /XML /Length ${xmp.length} >>\nstream\n`), te.encode(xmp), te.encode("\nendstream")]));
-  const pageIds = [];
-  const enc = s => te.encode(s);
-
-  for (let pi = 0; pi < pages.length; pi++) {
-    const page = pages[pi];
-    const imageIds = {}, opacityIds = {};
-    // 图片 XObject
-    for (let idx = 0; idx < page._pdfImages.length; idx++) {
-      const im = page._pdfImages[idx];
-      if (im.kind === "jpeg") {
-        imageIds[idx] = objects.length + 1;
-        objects.push(u8concat([
-          enc(`<< /Type /XObject /Subtype /Image /Width ${im.width} /Height ${im.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.data.length} >>\nstream\n`),
-          im.data, enc("\nendstream")
-        ]));
-      } else {
-        let smask = "";
-        if (im.alpha) {
-          const compA = await deflate(im.alpha);
-          const alphaId = objects.length + 1;
-          objects.push(u8concat([
-            enc(`<< /Type /XObject /Subtype /Image /Width ${im.width} /Height ${im.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${compA.length} >>\nstream\n`),
-            compA, enc("\nendstream")
-          ]));
-          smask = ` /SMask ${alphaId} 0 R`;
-        }
-        const compR = await deflate(im.rgb);
-        imageIds[idx] = objects.length + 1;
-        objects.push(u8concat([
-          enc(`<< /Type /XObject /Subtype /Image /Width ${im.width} /Height ${im.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ${compR.length}${smask} >>\nstream\n`),
-          compR, enc("\nendstream")
-        ]));
-      }
-    }
-    for (const op of new Set(page.strokes.map(s => s.opacity))) {
-      opacityIds[op] = objects.length + 1;
-      objects.push(enc(`<< /Type /ExtGState /CA ${fmt(op)} /ca ${fmt(op)} >>`));
-    }
-
-    // 内容流
-    const [br, bg, bb] = page.background.map(c => c / 255);
-    const cmds = [`${fmt(br)} ${fmt(bg)} ${fmt(bb)} rg`, `0 0 ${fmt(page.width)} ${fmt(page.height)} re f`];
-    const spec = BACKGROUND_GRIDS[page.backgroundTemplate];
-    if (spec) cmds.push(...gridPdfCommands(spec, page.width, page.height));
-    // 图片（背景图 + 文本图）
-    for (let idx = 0; idx < page._pdfImages.length; idx++) {
-      const im = page._pdfImages[idx];
-      const angle = -im.angle * Math.PI / 180;
-      const cos = Math.cos(angle), sin = Math.sin(angle);
-      const cx = im.x + im.w / 2, cyy = page.height - im.y - im.h / 2;
-      cmds.push("q",
-        `1 0 0 1 ${fmt(cx)} ${fmt(cyy)} cm`,
-        `${fmt(cos)} ${fmt(sin)} ${fmt(-sin)} ${fmt(cos)} 0 0 cm`,
-        `${fmt(im.w)} 0 0 ${fmt(im.h)} ${fmt(-im.w / 2)} ${fmt(-im.h / 2)} cm`,
-        `/Im${idx} Do`, "Q");
-    }
-    // 笔迹（按图层自下而上；层内荧光笔先画，隐藏图层跳过）
-    const ordered = strokesInPaintOrder(page);
-    for (const s of ordered) {
-      const contours = strokeContours(s, mode);
-      if (!contours.length) continue;
-      const [r, g, b] = s.color.map(c => c / 255);
-      cmds.push(`${fmt(r)} ${fmt(g)} ${fmt(b)} rg`);
-      cmds.push(`/GS${fmt(s.opacity).replace(".", "_")} gs`);
-      // 与 SVG 侧同口径：classic 保留三位小数，compact 用两位
-      const pc = v => (+v).toFixed(mode === "classic" ? 3 : 2).replace(/\.?0+$/, "");
-      for (const contour of contours) {
-        cmds.push(`${pc(contour[0][0])} ${pc(page.height - contour[0][1])} m`);
-        for (let i = 1; i < contour.length; i++)
-          cmds.push(`${pc(contour[i][0])} ${pc(page.height - contour[i][1])} l`);
-        cmds.push("h");
-      }
-      cmds.push("f");
-    }
-    const stream = enc(cmds.join("\n") + "\n");
-    const contentId = objects.length + 1, pageId = contentId + 1;
-    objects.push(u8concat([enc(`<< /Length ${stream.length} >>\nstream\n`), stream, enc("endstream")]));
-    const xobjs = Object.entries(imageIds).map(([i, id]) => `/Im${i} ${id} 0 R`).join(" ");
-    const states = Object.entries(opacityIds).map(([o, id]) => `/GS${fmt(+o).replace(".", "_")} ${id} 0 R`).join(" ");
-    objects.push(enc(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${fmt(page.width)} ${fmt(page.height)}] ` +
-      `/Contents ${contentId} 0 R /Resources << /XObject << ${xobjs} >> /ExtGState << ${states} >> >> >>`
-    ));
-    pageIds.push(pageId);
-    if (onProgress) await onProgress(80 + Math.round(18 * (pi + 1) / pages.length));
-  }
-
-  objects[1] = enc(`<< /Type /Pages /Kids [${pageIds.map(id => id + " 0 R").join(" ")}] /Count ${pageIds.length} >>`);
-
-  // 组装 + xref
-  const out = [enc("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")];
-  const offsets = [0];
-  objects.forEach((obj, i) => {
-    offsets.push(u8concat(out).length);
-    out.push(enc(`${i + 1} 0 obj\n`), obj, enc("\nendobj\n"));
-  });
-  const xrefPos = u8concat(out).length;
-  out.push(enc(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`));
-  for (let i = 1; i < offsets.length; i++)
-    out.push(enc(String(offsets[i]).padStart(10, "0") + " 00000 n \n"));
-  out.push(enc(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`));
-  return u8concat(out);
-}
-
-/* ---------- ZIP 写出（存储方式，供 SVG 打包下载） ---------- */
-const CRC_TABLE = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
-    t[n] = c >>> 0;
-  }
-  return t;
-})();
-function crc32(bytes) {
-  let c = 0xFFFFFFFF;
-  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
-  return (c ^ 0xFFFFFFFF) >>> 0;
-}
-function buildZip(entries) {
-  // entries: [{name, data:Uint8Array}]，全部 stored
-  const enc = new TextEncoder();
-  const parts = [], central = [];
-  let offset = 0;
-  const push16 = v => { const b = new Uint8Array(2); new DataView(b.buffer).setUint16(0, v, true); return b; };
-  const push32 = v => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, v, true); return b; };
-  for (const e of entries) {
-    const name = enc.encode(e.name);
-    const crc = crc32(e.data);
-    const local = u8concat([
-      push32(0x04034b50), push16(20), push16(0), push16(0), push16(0), push16(0),
-      push32(crc), push32(e.data.length), push32(e.data.length),
-      push16(name.length), push16(0), name, e.data
-    ]);
-    central.push({ name, crc, size: e.data.length, offset });
-    parts.push(local);
-    offset += local.length;
-  }
-  const cdStart = offset;
-  for (const c of central) {
-    parts.push(u8concat([
-      push32(0x02014b50), push16(20), push16(20), push16(0), push16(0), push16(0), push16(0),
-      push32(c.crc), push32(c.size), push32(c.size),
-      push16(c.name.length), push16(0), push16(0), push16(0), push16(0), push32(0), push32(c.offset), c.name
-    ]));
-    offset = u8concat(parts).length;
-  }
-  const cdSize = u8concat(parts).length - cdStart;
-  parts.push(u8concat([
-    push32(0x06054b50), push16(0), push16(0), push16(central.length), push16(central.length),
-    push32(cdSize), push32(cdStart), push16(0)
-  ]));
-  return u8concat(parts);
-}
+let NOTE = null;
+const pageSvg = (i, mode = OUTLINE_MODE, pixelWidth, pixelHeight) =>
+  Hinoter.pageToSvg(NOTE, i, { outlineMode: mode, pixelWidth, pixelHeight });
 
 /* ============================================================
  * UI 逻辑
@@ -1631,10 +550,6 @@ let loadingFile = false, exporting = false, progressTimer;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const readerScroll = $("readerScroll");
 
-function ensurePageSvg(i) {
-  return svgDocument(PAGES[i].name, PAGES[i]);
-}
-
 // Raster work is shared across the three viewports, one page at a time.
 const rasterJobs = new Map(), rasterStates = new WeakMap(), pageRevisions = new WeakMap();
 let rasterBusy = false, zooming = false;
@@ -1652,12 +567,13 @@ function releaseRaster(node) {
   if (canvas) { canvas.width = canvas.height = 1; canvas.remove(); }
 }
 
-function queueRaster(node, page, mode, priority) {
+function queueRaster(node, index, mode, priority) {
+  const page = PAGES[index];
   if (!node || !page || !node.clientWidth || !node.clientHeight) return;
   const [width, height] = rasterSize(node.clientWidth, node.clientHeight, Math.min(window.devicePixelRatio || 1, 3), priority === 0 ? 6000000 : 360000);
   const key = [width, height, pageRevisions.get(page) || 0, mode].join(":");
   if (rasterStates.get(node)?.key === key) return;
-  const state = { key, node, page, mode, width, height, priority };
+  const state = { key, node, index, mode, width, height, priority };
   rasterStates.set(node, state);
   rasterJobs.set(node, state);
   pumpRaster();
@@ -1684,11 +600,11 @@ async function pumpRaster() {
       if (score < best) { best = score; job = candidate; }
     }
     if (!job) return;
-    const { node, page, width, height, mode } = job;
+    const { node, index, width, height, mode } = job;
     rasterJobs.delete(node);
     let uri;
     try {
-      const blob = new Blob([svgDocument(page.name, page, mode, width, height)], { type: "image/svg+xml;charset=utf-8" });
+      const blob = new Blob([pageSvg(index, mode, width, height)], { type: "image/svg+xml;charset=utf-8" });
       uri = URL.createObjectURL(blob);
       const image = new Image(); image.src = uri;
       await image.decode();
@@ -1716,7 +632,7 @@ function mountPage(i, refresh = false) {
   if (!papers[i]) return;
   const alreadyMounted = mounted.has(i);
   mounted.add(i);
-  queueRaster(papers[i], PAGES[i], OUTLINE_MODE, 0);
+  queueRaster(papers[i], i, OUTLINE_MODE, 0);
   if (!alreadyMounted || refresh) paintSearchHits(i);
 }
 
@@ -1757,7 +673,7 @@ function observePages() {
 }
 
 function paintThumb(i) {
-  queueRaster(thumbs[i], PAGES[i], OUTLINE_MODE, 2);
+  queueRaster(thumbs[i], i, OUTLINE_MODE, 2);
   mountedThumbs.add(i);
 }
 
@@ -1813,6 +729,9 @@ function observeThumbs() {
   thumbs.forEach(thumb => thumbObserver.observe(thumb));
 }
 
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+const NOTE_FONT = Hinoter.noteFont;
+
 function setProgress(pct, text) {
   $("progressWrap").style.display = "block";
   $("progressBar").style.width = pct + "%";
@@ -1829,67 +748,16 @@ async function processFile(file) {
   $("btnOpen").disabled = $("btnExport").disabled = $("chooseFile").disabled = true;
   try {
     await setProgress(2, t("reading"));
-    const buf = new Uint8Array(await file.arrayBuffer());
-    const zipEntries = readZip(buf);
-    await setProgress(8, t("unpacking"));
-
-    // 准备可解压的 entry.bytes()
-    const files = {};
-    const names = Object.keys(zipEntries);
-    let di = 0;
-    for (const name of names) {
-      const e = zipEntries[name];
-      files[name] = {
-        _raw: e.raw, _method: e.method, _bytes: null,
-        async bytes() {
-          if (!this._bytes) {
-            this._bytes = this._method === 8 ? await inflateRaw(this._raw) : this._raw;
-          }
-          return this._bytes;
-        }
-      };
-      di++;
-      if (di % 20 === 0) await setProgress(8 + Math.round(12 * di / names.length), t("unpackingProgress", { current: di, total: names.length }));
-    }
-
-    // 找页面（pages/*.jhinote, GZIP+JSON）
-    await setProgress(20, t("pageMetadata"));
-    const pageDatas = [];
-    for (const name of names) {
-      if (zipEntries[name].fullName.startsWith("pages/") && zipEntries[name].fullName.endsWith(".jhinote")) {
-        const raw = await files[name].bytes();
-        const jsonBytes = await gunzip(raw);
-        const obj = JSON.parse(new TextDecoder().decode(jsonBytes));
-        pageDatas.push(obj.customNotePageContent || obj);
-      }
-    }
-    pageDatas.sort((a, b) => (a.pageNumber || 0) - (b.pageNumber || 0));
-
-    // 解析顶层 {noteId}.jhinote：笔记级图层元数据（1.0.6）+
-    // attachment[] 建立的 bkgAttachmentId -> 背景文件名 映射
-    const bkgMap = {};
-    let noteLayers = null;
-    for (const name of names) {
-      const full = zipEntries[name].fullName;
-      if (full.includes("/") || !full.endsWith(".jhinote") || full === "custom_md.jhinote") continue;
-      const raw = await files[name].bytes();
-      const obj = JSON.parse(new TextDecoder().decode(await gunzip(raw)));
-      const noteContent = obj.customNoteContent || {};
-      noteLayers = parseNoteLayerMeta(noteContent.data1);
-      for (const att of (noteContent.attachment || [])) {
-        if (att.id && att.filePath) bkgMap[att.id] = (att.filePath || "").split(/[\\/]/).pop();
-      }
-    }
-
-    const pages = [];
-    for (let i = 0; i < pageDatas.length; i++) {
-      await setProgress(24 + Math.round(70 * (i + 1) / pageDatas.length), t("readingPage", { current: i + 1, total: pageDatas.length }));
-      pages.push(await buildPage(pageDatas[i], files, bkgMap, noteLayers));
-    }
-    if (!pages.length || pages.some(page => page.isInfinite)) {
-      notice(t("notPaged"));
-      return;
-    }
+    const note = await Hinoter.importNote(file, {
+      name: file.name, pdfjs: window.pdfjsLib,
+      layerName: (id, index) => id === "0" ? t("defaultLayer") : t("layerNumber", { index }),
+      onProgress: ({ phase, current, total }) => setProgress(
+        phase === "page" ? 24 + Math.round(70 * current / Math.max(1, total)) : phase === "metadata" ? 20 : 8,
+        phase === "page" ? t("readingPage", { current, total }) : phase === "metadata" ? t("pageMetadata") : t("unpacking")),
+    });
+    if (note.kind === "infinite") { notice(t("notPaged")); return; }
+    const pages = note.pages;
+    NOTE = note;
     setFindOpen(false, false);
     pending.clear();
     PAGES = pages;
@@ -1900,7 +768,6 @@ async function processFile(file) {
     $("reader").hidden = $("metaText").hidden = $("toolbar").hidden = $("btnOpen").hidden = $("btnExport").hidden = false;
     $("exportName").value = ARCHIVE_NAME.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").slice(0, 160) || "note";
     $("metaText").textContent = $("metaText").title = file.name;
-    // Use the final viewport size when mounting the first page.
     $("progressWrap").style.display = "none";
     renderReader();
   } catch (err) {
@@ -2158,19 +1025,13 @@ function getSelectedPages() {
   }
 }
 
-const PNG_PAPER = { a4: [210, 297], a3: [297, 420], a5: [148, 210], letter: [215.9, 279.4] };
 const EXPORT_FORMATS = {
-  pdf: { label: "PDF", extension: ".pdf", run: exportPdf },
-  svg: { label: "SVG", extension: ".zip", run: exportSvg },
-  png: { label: "PNG", extension: ".png", run: exportPng },
+  pdf: { label: "PDF", extension: ".pdf" },
+  svg: { label: "SVG", extension: ".zip" },
+  png: { label: "PNG", extension: ".png" },
 };
 
-function pngPageSize(page, paper, ppi) {
-  const [short, long] = PNG_PAPER[paper].map(mm => Math.round(mm * ppi / 25.4));
-  const [limitW, limitH] = page.width > page.height ? [long, short] : [short, long];
-  const scale = Math.min(limitW / page.width, limitH / page.height);
-  return [Math.max(1, Math.round(page.width * scale)), Math.max(1, Math.round(page.height * scale))];
-}
+const pngPageSize = (page, paper, ppi) => Hinoter.pngPageSize(page, paper, ppi);
 
 function readExportSettings() {
   const format = $("exportFormat").value, selected = getSelectedPages();
@@ -2226,8 +1087,7 @@ function paintVisiblePreview(updatePicker = false) {
     previewMounted.delete(at);
   }
   for (let at = start; at <= end; at++) {
-    const page = PAGES[previewSettings.selected[at]];
-    queueRaster(previewRows[at], page, previewSettings.previewMode, 1);
+    queueRaster(previewRows[at], previewSettings.selected[at], previewSettings.previewMode, 1);
     previewMounted.add(at);
   }
   const dims = $("previewDimensions");
@@ -2491,77 +1351,38 @@ $("exportForm").onsubmit = e => {
   if (!$("confirmExport").disabled) runExport(settings);
 };
 
-function download(bytes, name, mime) {
-  const blob = new Blob([bytes], { type: mime });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+function saveBlob(blob, filename) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000);
 }
 
-async function exportSvg(sel, { name, mode }) {
-  const entries = [];
-  for (const [k, i] of sel.entries()) {
-    await setProgress(3 + Math.round(85 * k / sel.length), t("renderSvg", { current: k + 1, total: sel.length }));
-    entries.push({ name: `page-${i + 1}.svg`, data: te.encode(svgDocument(PAGES[i].name, PAGES[i], mode)) });
-  }
-  await setProgress(90, t("packageZip"));
-  download(buildZip(entries), name + ".zip", "application/zip");
-  await setProgress(100, t("completed", { format: "SVG" }));
-}
-
-async function exportPdf(sel, { name, mode }) {
-  const pdf = await buildPdf(sel.map(i => PAGES[i]), pct => setProgress(pct, t("renderPdf", { percent: pct })), mode);
-  download(pdf, name + ".pdf", "application/pdf");
-  await setProgress(100, t("completed", { format: "PDF" }));
-}
-
-async function exportPng(sel, { name, paper, ppi }) {
-  const entries = [];
-  for (const [k, i] of sel.entries()) {
-    await setProgress(Math.round(95 * k / sel.length), t("renderPng", { current: k + 1, total: sel.length }));
-    const page = PAGES[i], [w, h] = pngPageSize(page, paper, ppi);
-    const canvas = document.createElement("canvas");
-    canvas.width = w; canvas.height = h;
-    const url = URL.createObjectURL(new Blob([ensurePageSvg(i)], { type: "image/svg+xml;charset=utf-8" }));
-    try {
-      const img = new Image();
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = () => reject(new Error(t("decodeSvgFailed", { page: i + 1 })));
-        img.src = url;
-      });
-      const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error(t("noCanvas"));
-      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(img, 0, 0, w, h);
-      const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
-      if (!png) throw new Error(t("encodePngFailed", { page: i + 1 }));
-      if (sel.length === 1) download(png, name + ".png", "image/png");
-      else entries.push({ name: `page-${i + 1}.png`, data: new Uint8Array(await png.arrayBuffer()) });
-    } finally {
-      URL.revokeObjectURL(url);
-      canvas.width = canvas.height = 1;
-    }
-  }
-  if (entries.length) {
-    await setProgress(96, t("packageZip"));
-    download(buildZip(entries), name + ".zip", "application/zip");
-  }
-  await setProgress(100, t("pngCompleted", { pages: pageCount(sel.length) }));
+async function exportNote(format, sel, settings) {
+  const { blob, filename } = await Hinoter.exportNote(NOTE, {
+    format, pageIndices: sel, name: settings.name, outlineMode: settings.mode,
+    paper: settings.paper, ppi: settings.ppi,
+    onProgress: ({ phase, percent }) => setProgress(
+      format === "pdf" ? percent : Math.min(99, percent),
+      format === "pdf" ? t("renderPdf", { percent: Math.round(percent) }) :
+      phase === "zip" ? t("packageZip") :
+      t(format === "svg" ? "renderSvg" : "renderPng", { current: sel.length, total: sel.length })),
+  });
+  saveBlob(blob, filename);
+  await setProgress(100, t("completed", { format: format.toUpperCase() }));
 }
 
 async function runExport(settings) {
   if (!settings.selected.length || loadingFile || exporting) return;
-  const { label, run } = EXPORT_FORMATS[settings.format];
+  const { label } = EXPORT_FORMATS[settings.format];
   exporting = true;
   clearTimeout(progressTimer);
   $("exportDialog").close();
   $("notice").style.display = "none";
   $("btnOpen").disabled = $("btnExport").disabled = true;
   try {
-    await run(settings.selected, settings);
+    await exportNote(settings.format, settings.selected, settings);
     progressTimer = setTimeout(() => { $("progressWrap").style.display = "none"; }, 1400);
   } catch (err) {
     console.error(err);
