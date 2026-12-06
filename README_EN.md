@@ -39,6 +39,7 @@
 | Batch export | [src/hinote_vector_export.py](src/hinote_vector_export.py) | Python 3.10+ |
 | Export PNG | same script, plus `--ppi` | `cairosvg` |
 | Turn a PDF into a note | [src/pdf_to_hinote.py](src/pdf_to_hinote.py) | `pypdf` |
+| Embed note preview and export in a web page | [hinoter.js](hinoter.js) | none |
 | Let an AI assistant read, rename, or edit note text | [hinote-files](skills/hinote-files/SKILL.md) | Python 3.10+ |
 
 Copy the whole skill folder into your AI client's skills directory, or point your assistant to [hinote-files](skills/hinote-files/SKILL.md) in this checkout. The helper runs locally and writes a separate copy.
@@ -48,6 +49,7 @@ Copy the whole skill folder into your AI client's skills directory, or point you
 Open [index.html](index.html) from the repository root and pick a viewer for the note type:
 
 - [web/hinote-viewer.html](web/hinote-viewer.html) — regular notes (`PENCILENGINE`)
+- Both web viewers keep only interface code; parsing, preview, and export come from [hinoter.js](hinoter.js). See the [API guide](docs/HINOTER_JS.en.md).
 - [web/infinite-viewer.html](web/infinite-viewer.html) — infinite canvas (`PENKITINFENG`), experimental
 
 ### 2. Command-line export
@@ -125,7 +127,7 @@ python src/hinote_vector_export.py "多图层笔记.hinote" --all-layers
 
 `--hide-layer` / `--only-layer` both match the layer name (case-insensitive) or `layerId`, and may be repeated. Layers the note marked hidden are skipped by default; older notes carry no layer information and behave as before.
 
-A stroke belongs to the layer named by the 16-byte layer UUID in front of its style record. The byte-level details and the detection method are in [HINOTE_FORMAT.md](docs/HINOTE_FORMAT.md#多图层hinote_106).
+A stroke belongs to the layer named by the 16-byte layer UUID in front of its style record. The byte-level details and the detection method are in [HINOTE_FORMAT.md](docs/HINOTE_FORMAT.en.md#layers-hinote_106).
 
 ## What is covered
 
@@ -172,7 +174,12 @@ hinoter/
 │   ├── hinote-viewer.html          bounded-note viewer
 │   └── infinite-viewer.html        infinite-canvas viewer
 ├── docs/
-│   ├── HINOTE_FORMAT.md            bounded-note format record
+│   ├── HINOTE_FORMAT.md            bounded-note format record (zh)
+│   ├── HINOTE_FORMAT.en.md         English format record
+│   ├── HINOTE_FORMAT.jp.md         日本語の形式メモ
+│   ├── HINOTER_JS.md               browser SDK guide (zh)
+│   ├── HINOTER_JS.en.md            browser SDK guide
+│   ├── HINOTER_JS.jp.md            ブラウザー SDK ガイド
 │   ├── 无界笔记格式分析.md           infinite-canvas format record
 │   └── images/                     README screenshots
 └── sample/                         local samples, not committed

@@ -45,6 +45,7 @@
 リポジトリ直下の [index.html](index.html) を開き、ノートの種類に合わせてビューアを選びます。
 
 - [web/hinote-viewer.html](web/hinote-viewer.html)：通常ノート（`PENCILENGINE`）
+- 2 つの Web ビューアーは画面のコードだけを持ち、解析、プレビュー、書き出しは [hinoter.js](hinoter.js) が担当します。詳しくは [API ガイド](docs/HINOTER_JS.jp.md) を参照してください。
 - [web/infinite-viewer.html](web/infinite-viewer.html)：無限キャンバス（`PENKITINFENG`）、実験的
 
 ### 2. コマンドラインでの書き出し
@@ -122,7 +123,7 @@ python src/hinote_vector_export.py "多图层笔记.hinote" --all-layers
 
 `--hide-layer` / `--only-layer` はどちらもレイヤー名（大文字小文字を区別しません）または `layerId` に一致し、複数回指定できます。ノート側で非表示にされたレイヤーは既定でスキップされます。旧バージョンのノートにはレイヤー情報がないため、従来どおりに動作します。
 
-筆跡がどのレイヤーに属するかは、各ストロークのスタイルレコード直前にある 16 バイトのレイヤー UUID で判定します。バイト単位の詳細と判定方法は [HINOTE_FORMAT.md](docs/HINOTE_FORMAT.md#多图层hinote_106) を参照してください。
+筆跡がどのレイヤーに属するかは、各ストロークのスタイルレコード直前にある 16 バイトのレイヤー UUID で判定します。バイト単位の詳細と判定方法は [HINOTE_FORMAT.md](docs/HINOTE_FORMAT.jp.md#レイヤーhinote_106) を参照してください。
 
 ## 対応範囲
 
@@ -169,7 +170,12 @@ hinoter/
 │   ├── hinote-viewer.html          通常ノートのビューア
 │   └── infinite-viewer.html        無限キャンバスのビューア
 ├── docs/
-│   ├── HINOTE_FORMAT.md            通常ノートの形式メモ
+│   ├── HINOTE_FORMAT.md            通常ノートの形式メモ（中文）
+│   ├── HINOTE_FORMAT.en.md         English format record
+│   ├── HINOTE_FORMAT.jp.md         通常ノートの形式メモ（日本語）
+│   ├── HINOTER_JS.md               ブラウザー SDK ガイド（中文）
+│   ├── HINOTER_JS.en.md            browser SDK guide
+│   ├── HINOTER_JS.jp.md            ブラウザー SDK ガイド（日本語）
 │   ├── 无界笔记格式分析.md           無限キャンバスの形式メモ
 │   └── images/                     README 用スクリーンショット
 └── sample/                         ローカルサンプル（未コミット）

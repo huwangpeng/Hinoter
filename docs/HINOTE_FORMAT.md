@@ -1,5 +1,7 @@
 # Huawei Hinote (.hinote) 文件格式分析与矢量导出
 
+中文 | [English](HINOTE_FORMAT.en.md) | [日本語](HINOTE_FORMAT.jp.md)
+
 ## 概述
 
 Hinote 是华为笔记 App 的私有笔记格式，扩展名为 `.hinote`。本文档记录了对该格式的逆向分析结果以及矢量导出工具 `hinote_vector_export.py` 的渲染方案。

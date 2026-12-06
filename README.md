@@ -39,6 +39,7 @@
 | 批量导出 | [src/hinote_vector_export.py](src/hinote_vector_export.py) | Python 3.10+ |
 | 导出 PNG | 同上，加 `--ppi` | `cairosvg` |
 | PDF 转成笔记 | [src/pdf_to_hinote.py](src/pdf_to_hinote.py) | `pypdf` |
+| 在网页中嵌入笔记预览与导出 | [hinoter.js](hinoter.js) | 无 |
 | 让 AI 读取、改名或修改笔记文本 | [hinote-files](skills/hinote-files/SKILL.md) | Python 3.10+ |
 
 将整个技能目录复制到所用 AI 客户端的技能目录，或让助手直接读取 [hinote-files](skills/hinote-files/SKILL.md)。配套脚本在本地运行，只写入新文件，不覆盖原件。
@@ -48,6 +49,7 @@
 打开根目录的 [index.html](index.html)，按笔记类型选查看器：
 
 - [web/hinote-viewer.html](web/hinote-viewer.html)：常规笔记（`PENCILENGINE`）。可拖动缩略图栏调整宽度，按住 `Ctrl` 滚动鼠标滚轮缩放正文，按 `Ctrl / Cmd + F` 查找笔记与导入 PDF 中可提取的文字。顶栏可切换图层，右上角「导出」可连续滚动预览所选页面。界面按浏览器首选语言自动选择中文或英文。
+- 两个网页查看器都只保留界面代码，解析、预览和导出来自 [hinoter.js](hinoter.js)，接入方式见 [API 文档](docs/HINOTER_JS.md)。
 - [web/infinite-viewer.html](web/infinite-viewer.html)：无边画布（`PENKITINFENG`），实验性
 
 ### 2. 命令行导出
@@ -172,7 +174,12 @@ hinoter/
 │   ├── hinote-viewer.html          有界笔记查看器
 │   └── infinite-viewer.html        无边画布查看器
 ├── docs/
-│   ├── HINOTE_FORMAT.md            有界笔记格式记录
+│   ├── HINOTE_FORMAT.md            有界笔记格式记录（中文）
+│   ├── HINOTE_FORMAT.en.md         English format record
+│   ├── HINOTE_FORMAT.jp.md         日本語の形式メモ
+│   ├── HINOTER_JS.md               浏览器 SDK 说明（中文）
+│   ├── HINOTER_JS.en.md            browser SDK guide
+│   ├── HINOTER_JS.jp.md            ブラウザー SDK ガイド
 │   ├── 无界笔记格式分析.md           无边画布格式记录
 │   └── images/                     README 截图
 └── sample/                         本地样本，不入库
