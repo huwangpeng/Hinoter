@@ -39,6 +39,9 @@
 | 批量导出 | [src/hinote_vector_export.py](src/hinote_vector_export.py) | Python 3.10+ |
 | 导出 PNG | 同上，加 `--ppi` | `cairosvg` |
 | PDF 转成笔记 | [src/pdf_to_hinote.py](src/pdf_to_hinote.py) | `pypdf` |
+| 让 AI 读取、改名或修改笔记文本 | [hinote-files](skills/hinote-files/SKILL.md) | Python 3.10+ |
+
+将整个技能目录复制到所用 AI 客户端的技能目录，或让助手直接读取 [hinote-files](skills/hinote-files/SKILL.md)。配套脚本在本地运行，只写入新文件，不覆盖原件。
 
 ### 1. 网页查看器
 

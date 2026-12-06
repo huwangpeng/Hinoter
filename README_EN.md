@@ -39,6 +39,9 @@
 | Batch export | [src/hinote_vector_export.py](src/hinote_vector_export.py) | Python 3.10+ |
 | Export PNG | same script, plus `--ppi` | `cairosvg` |
 | Turn a PDF into a note | [src/pdf_to_hinote.py](src/pdf_to_hinote.py) | `pypdf` |
+| Let an AI assistant read, rename, or edit note text | [hinote-files](skills/hinote-files/SKILL.md) | Python 3.10+ |
+
+Copy the whole skill folder into your AI client's skills directory, or point your assistant to [hinote-files](skills/hinote-files/SKILL.md) in this checkout. The helper runs locally and writes a separate copy.
 
 ### 1. Web viewer
 
