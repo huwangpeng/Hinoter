@@ -29,10 +29,13 @@ from hinote_infinite import (
 
 PENCIL_ENGINE = b"PENCILENGINE"
 POINT_STRIDE = 36
-# 每个笔画样式记录的字节数。hinote_1.0.4/1.0.5 为 60 字节，紧贴点表；
-# hinote_1.0.6（多图层）缩短为 52 字节，并在其前面多出 16 字节的图层 UUID。
+# 样式记录起点与点表之间的固定距离。hinote_1.0.4/1.0.5 为 60 字节，紧贴点表；
+# hinote_1.0.6（多图层）缩短为 52 字节，并在其前面多出 16 字节的图层 UUID；
+# hinote_1.0.7 沿用 1.0.6 的 52 字节样式记录与 16 字节图层 UUID，但在样式记录
+# 与点表之间新增 24 字节扩展区，因此样式记录起点距点表 76 字节。
 STYLE_V105_SIZE = 60
 STYLE_V106_SIZE = 52
+STYLE_V107_SIZE = 76
 LAYER_UUID_SIZE = 16
 # 内置的「默认图层」在 JSON 里 layerId 就是字符串 "0"，在笔迹文件里是 16 字节全零。
 DEFAULT_LAYER_ID = "0"
@@ -195,11 +198,11 @@ def scan_point_tables(data: bytes) -> list[PointTable]:
 
 
 def detect_style_layout(data: bytes, tables: list[PointTable]) -> int:
-    """判断笔迹文件用的是 60 字节还是 52+16 字节的样式布局。
+    """判断笔迹文件用的是 1.0.5、1.0.6 还是 1.0.7 的样式布局。
 
     文件头偏移 112 处记录了本文件精确的点表数量：只有正确的那套布局才能解出
-    同样多的合法样式。多图层样本中 60 字节布局解出 0 条、52 字节布局解出 16 条，
-    而头部计数正是 16，因此按计数判定比按版本号猜测更可靠。
+    同样多的合法样式。例如 1.0.7 样本中 60/52 字节布局都解出 0 条，76 字节布局
+    解出全部笔画，而头部计数与之相等，因此按计数判定比按版本号猜测更可靠。
     """
     header_count = (
         read_be_uint(data, HEADER_TABLE_COUNT_OFFSET)
@@ -207,31 +210,32 @@ def detect_style_layout(data: bytes, tables: list[PointTable]) -> int:
         else 0
     )
     plausible = 0 < header_count <= len(data) // 40
+    layouts = (STYLE_V105_SIZE, STYLE_V106_SIZE, STYLE_V107_SIZE)
     valid = {
         size: sum(
             1 for table in tables
             if read_stroke_style(data, table.offset, size) is not None
         )
-        for size in (STYLE_V105_SIZE, STYLE_V106_SIZE)
+        for size in layouts
     }
     if plausible:
-        # 两套都能解出同样多时优先沿用旧布局，保证 1.0.4/1.0.5 的解析完全不变。
-        for size in (STYLE_V105_SIZE, STYLE_V106_SIZE):
+        # 多套都能解出同样多时按从旧到新的顺序取第一套，保证旧版解析不变。
+        for size in layouts:
             if valid[size] == header_count:
                 return size
-    if valid[STYLE_V106_SIZE] > valid[STYLE_V105_SIZE]:
-        return STYLE_V106_SIZE
-    return STYLE_V105_SIZE
+    # 头部计数不可信时取合法笔数最多的一方；平票仍优先旧布局。
+    return max(layouts, key=lambda size: valid[size])
 
 
 def parse_pencilengine(data: bytes) -> list[Stroke]:
     """Recover the PENCILENGINE stroke chain, including each stroke's layer.
 
-    两种磁盘布局共用同一个 ``[0, count, 36, 0]`` 点表头，区别只在紧邻点表之前
-    的样式记录：
+    三种磁盘布局共用同一个 ``[0, count, 36, 0]`` 点表头，区别只在点表之前的
+    样式记录：
 
     * ``hinote_1.0.4`` / ``1.0.5``：60 字节样式记录，紧贴点表；
-    * ``hinote_1.0.6``（多图层）：16 字节图层 UUID + 52 字节样式记录，共 68 字节。
+    * ``hinote_1.0.6``（多图层）：16 字节图层 UUID + 52 字节样式记录，共 68 字节；
+    * ``hinote_1.0.7``：图层 UUID + 52 字节样式记录 + 24 字节扩展区，共 92 字节。
 
     逐字节扫描 + 样式校验是必要的：辅助几何数据同样长得像点表，直接当笔画会
     把手写内容拉成互不相干的路径。
@@ -274,10 +278,11 @@ def read_stroke_style(
 
     返回 ``(pen_type, color, opacity, base_width, layer_id)``；字节不构成一条
     可用笔画时返回 ``None``。``style_size`` 同时充当布局判别标志：
-    ``STYLE_V106_SIZE`` 表示多图层布局，样式记录前还有 16 字节图层 UUID。
+    ``STYLE_V106_SIZE`` / ``STYLE_V107_SIZE`` 表示多图层布局，样式记录前还有
+    16 字节图层 UUID；1.0.7 的样式记录后另有 24 字节扩展区，但字段位置不变。
     """
-    if style_size == STYLE_V106_SIZE:
-        style_offset = table_offset - STYLE_V106_SIZE
+    if style_size in (STYLE_V106_SIZE, STYLE_V107_SIZE):
+        style_offset = table_offset - style_size
         if style_offset - LAYER_UUID_SIZE < 0:
             return None
         layer_id = layer_id_from_uuid(data[style_offset - LAYER_UUID_SIZE:style_offset])
@@ -286,10 +291,11 @@ def read_stroke_style(
         rgb_offset = style_offset + 8
         softness = read_be_float(data, style_offset + 20)
         base_width = read_be_float(data, style_offset + 28)
-        # 1.0.6 的浮点颜色分量同样是 BGR 顺序（与旧版一致）。用彩色样本
+        # 1.0.6/1.0.7 的浮点颜色分量同样按 BGR 存放（与旧版一致）。用彩色样本
         # 多图层测试_202610012341_5867.hinote 核对：最上面的「红」字存的是
-        # (0.149, 0.251, 0.910)，按 BGR 读才是 (232, 64, 38) 的红色；
-        # 按 RGB 读会变成蓝色，与笔记自带的缩略图矛盾。
+        # (0.149, 0.251, 0.910)，按 BGR 读才是 (232, 64, 38) 的红色。
+        # 1.0.7 实测：存 (0.9686, 0.349, 0.0392) 的笔迹在华为笔记缩略图里是蓝色，
+        # 同样只有按 BGR 读才能得到 (10, 89, 247)。
         rgb_first = False
     else:
         style_offset = table_offset - STYLE_V105_SIZE

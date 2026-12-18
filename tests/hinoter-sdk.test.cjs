@@ -39,6 +39,32 @@ function zip(entries) {
   return new Uint8Array(Buffer.concat(parts));
 }
 
+function pencilengineBinary(distance, strokes) {
+  // distance = bytes from a style record to its point table:
+  // 60 (hinote_1.0.5), 52 (1.0.6 style + 16-byte layer UUID), 76 (1.0.7 extension).
+  const header = Buffer.alloc(128);
+  header.write('PENCILENGINE', 0, 'ascii');
+  header.writeUInt32BE(strokes.length, 112);
+  const chunks = [header];
+  const u32 = v => { const b = Buffer.alloc(4); b.writeUInt32BE(v); return b; };
+  const f32 = v => { const b = Buffer.alloc(4); b.writeFloatBE(v); return b; };
+  for (const line of strokes) {
+    if (distance === 60) {
+      chunks.push(f32(line.length), u32(0x01000000), u32(0xFFFFFFFF), u32(1), u32(0),
+        f32(0), f32(0), f32(0), f32(1), f32(1), f32(4), Buffer.alloc(16));
+    } else {
+      chunks.push(Buffer.alloc(16, 0xab), u32(1), u32(0xFFFFFFFF),
+        f32(.9686), f32(.349), f32(.0392), f32(1), f32(1), f32(4), Buffer.alloc(16), f32(1));
+      if (distance === 76) chunks.push(Buffer.alloc(24, line === strokes[0] ? 1 : 0));
+    }
+    chunks.push(u32(0), u32(line.length), u32(36), u32(0));
+    for (const [x, y] of line) {
+      chunks.push(u32(0), f32(x), f32(y), u32(0), f32(0.5), Buffer.alloc(16));
+    }
+  }
+  return new Uint8Array(Buffer.concat(chunks));
+}
+
 function storedZipNames(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const names = [];
@@ -64,6 +90,33 @@ function note(entries = {}) {
     ...entries,
   });
 }
+
+test('all three PENCILENGINE style layouts decode handwriting', async () => {
+  for (const distance of [60, 52, 76]) {
+    const bin = pencilengineBinary(distance, [
+      [[10, 20], [30, 40]],
+      [[50, 60], [70, 80]],
+    ]);
+    const archive = zip({
+      'noteid.jhinote': gzipSync(Buffer.from(JSON.stringify({
+        customNoteContent: { noteTitle: 'Strokes', extendFields: distance === 76 ? 'hinote_1.0.7' : 'hinote_1.0.6', data1: '{}' },
+      }))),
+      'pages/a.jhinote': gzipSync(Buffer.from(JSON.stringify({
+        customNotePageContent: {
+          pageNumber: 1, pageRatio: .706, pageElement: [],
+          attachment: [{ filePath: '/data/user/0/com.huawei.hinote/files/strokes.bin' }],
+        },
+      }))),
+      'files/strokes.bin': bin,
+    });
+    const result = await Hinoter.importNote(archive, { name: 'strokes.hinote' });
+    assert.equal(result.pages[0].strokes.length, 2, `layout distance ${distance}`);
+    assert.deepEqual(result.pages[0].strokes[0].points, [[10, 20], [30, 40]]);
+    assert.equal(result.pages[0].strokes[0].baseWidth, 4);
+    assert.equal(result.pages[0].strokes[0].layer, distance === 60 ? '0' : 'ab'.repeat(16));
+    assert.deepEqual(result.pages[0].strokes[0].color, distance === 60 ? [0, 0, 0] : [10, 89, 247]);
+  }
+});
 
 test('importNote sorts pages, keeps blank pages and decodes text', async () => {
   const phases = [];

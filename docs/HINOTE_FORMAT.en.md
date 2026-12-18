@@ -291,6 +291,22 @@ Points still to recheck with more samples:
 
 ---
 
+## hinote_1.0.7 (style record extension)
+
+`hinote_1.0.7` (`customNoteContent.extendFields`) keeps the 1.0.6 fields but inserts a **24-byte extension area** between the style record and the point table:
+
+```
+[layer UUID 16B][style record 52B][extension 24B][prefix, count, 36, 0 (16B)][count × 36B samples]
+```
+
+- The style record now starts **76 bytes** before the point table instead of 52; its internal field offsets (`pen_type` +0, color sentinel +4, float colors +8, `softness` +20, `base_width` +28) are unchanged from 1.0.6.
+- Float colors remain **BGR**. In `考点.hinote`, strokes storing `(0.9686, 0.349, 0.0392)` appear blue in Huawei's own thumbnail, matching BGR `(10, 89, 247)`; RGB would be orange.
+- The extension is usually all zero, but a few strokes in each of the five inspected binaries carry non-zero values, so an all-zero check is not a valid hard requirement.
+- Layout detection still uses the point-table count at header offset 112: in 1.0.7 files the 60- and 52-byte layouts decode zero strokes, while the 76-byte layout matches the header count.
+- Both the Python exporter and the web viewer now recognize this layout.
+
+---
+
 ## Page layout
 
 ### Page size

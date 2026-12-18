@@ -148,22 +148,37 @@ function layerIdFromBytes(bytes, off) {
 // 风格记录布局判定：
 //   A = 紧邻点表之前的 60 字节（hinote_1.0.4 / 1.0.5，无图层信息）
 //   B = 52 字节风格记录 + 其前 16 字节图层 UUID（hinote_1.0.6 多图层）
+//   C = B 的字段布局，样式记录与点表之间多出 24 字节扩展区（hinote_1.0.7）
 // 文件头 112 处的 u32 是该文件精确的笔画（点表）数量，用来交叉验证。
+const STROKE_LAYOUTS = [
+  { id: "A", distance: 60, layer: false },
+  { id: "B", distance: 52, layer: true },
+  { id: "C", distance: 76, layer: true },
+];
+
 function detectStrokeLayout(bytes, u32, f32, cands) {
   const hdrCount = bytes.length >= 116 ? u32(112) : 0;
-  let aCount = 0, bCount = 0;
+  const counts = { A: 0, B: 0, C: 0 };
   for (const cand of cands) {
-    const soA = cand.off - 60, soB = cand.off - 52;
-    if (soA >= 0 && PEN_TYPES.includes(u32(soA + 12)) && validStrokeWidth(f32(soA + 40))) aCount++;
-    if (soB - 16 >= 0 && PEN_TYPES.includes(u32(soB)) && validStrokeWidth(f32(soB + 28))) bCount++;
+    for (const layout of STROKE_LAYOUTS) {
+      const so = cand.off - layout.distance;
+      if (so < 0) continue;
+      if (layout.layer) {
+        if (so - 16 >= 0 && PEN_TYPES.includes(u32(so)) && validStrokeWidth(f32(so + 28))) counts[layout.id]++;
+      } else if (PEN_TYPES.includes(u32(so + 12)) && validStrokeWidth(f32(so + 40))) {
+        counts[layout.id]++;
+      }
+    }
   }
   // hdrCount 不可信（0 或超出文件可能容纳的点表数）时不能作为判据
   const plausible = hdrCount > 0 && hdrCount <= bytes.length / 40;
-  const aMatch = plausible && aCount === hdrCount;
-  const bMatch = plausible && bCount === hdrCount;
-  if (aMatch !== bMatch) return aMatch ? "A" : "B";
-  // 两者都匹配 / 都不匹配：取有效数更多者；平票时保留旧布局 A（向后兼容）
-  return bCount > aCount ? "B" : "A";
+  // 多套布局都命中头部计数时按从旧到新的顺序取第一套，保持向后兼容。
+  const matched = STROKE_LAYOUTS.find(layout => plausible && counts[layout.id] === hdrCount);
+  if (matched) return matched;
+  // 没有匹配的计数时取有效笔画最多的布局，数量相同时优先旧版。
+  return STROKE_LAYOUTS.reduce(
+    (best, layout) => counts[layout.id] > counts[best.id] ? layout : best,
+  );
 }
 
 function parsePencilEngine(bytes) {
@@ -212,8 +227,9 @@ function parsePencilEngine(bytes) {
   for (const cand of cands) {
     const { off, points, pressures } = cand;
     let baseWidth, penType, softness, colorValue, comps, rgbOrder, layer;
-    if (layout === "B") {
-      const so = off - 52;
+    const so = off - layout.distance;
+    if (layout.layer) {
+      if (so < 16) continue;
       baseWidth = f32(so + 28);
       penType = u32(so);
       // 新版格式没有 60 字节尾随风格，噪声候选只能用笔型 + 笔宽过滤
@@ -221,13 +237,12 @@ function parsePencilEngine(bytes) {
       softness = f32(so + 20);
       colorValue = u32(so + 4);
       comps = [f32(so + 8), f32(so + 12), f32(so + 16)];
-      // 1.0.6 的浮点分量同样是 BGR 顺序（与旧版一致）。彩色样本
+      // 1.0.6/1.0.7 的浮点分量都按 BGR 存放。彩色样本
       // 多图层测试_202610012341_5867.hinote 里最上面的「红」字存的是
       // (0.149, 0.251, 0.910)，按 BGR 读才是红色，按 RGB 读会变成蓝色。
       rgbOrder = false;
       layer = layerIdFromBytes(bytes, so - 16);
     } else {
-      const so = off - 60;
       baseWidth = f32(so + 40);
       if (!Number.isFinite(baseWidth) || baseWidth <= 0 || baseWidth > 100) baseWidth = 4.0;
       penType = u32(so + 12);
