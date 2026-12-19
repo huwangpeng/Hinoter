@@ -16,7 +16,7 @@
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";</script>
-<script src="../hinoter.js"></script>
+<script src="../hinoter.js?v=79d07988cfa4"></script>
 <style>
   :root {
     color-scheme: light;
@@ -840,6 +840,10 @@ async function processFile(file) {
     });
     if (note.kind === "infinite") { notice(t("notPaged")); return; }
     const pages = note.pages;
+    // Older cached SDKs omit tapes. Normalize once for the reader and export preview.
+    for (const page of pages) {
+      if (!Array.isArray(page.tapes)) page.tapes = [];
+    }
     NOTE = note;
     setFindOpen(false, false);
     pending.clear();
