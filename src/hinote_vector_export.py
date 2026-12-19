@@ -516,7 +516,12 @@ CAPSULE_MERGE_LIMIT = 48
 # 轮廓算法可选：
 #   compact — 合并共线因果胶囊 + 相对坐标两位小数（文件小，默认）
 #   classic — 旧的逐段胶囊 + 绝对坐标三位小数（与优化前的输出逐字节一致）
-OUTLINE_MODES = ("compact", "classic")
+OUTLINE_MODES = ("compact", "classic", "bezier")
+
+# 贝塞尔包络算法参数（页面宽恒为 1000 单位）
+BEZIER_WIDTH_TOL = 0.03       # 合并等宽描边段时的线宽容差（约 10 µm @ A4）
+BEZIER_MAX_SUBDIV = 32        # 单段三次贝塞尔最大细分数
+KAPPA = 0.5522847498          # 4 段三次贝塞尔逼近圆的控制点系数
 
 
 @dataclass
@@ -637,6 +642,235 @@ def stroke_contours(stroke: Stroke, mode: str = "compact") -> list[list[tuple[fl
                 )
             )
     return contours
+
+
+# --- Catmull-Rom cubic Bezier & native round-cap/join envelope ----------
+
+def _bezier_point(
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    p2: tuple[float, float],
+    p3: tuple[float, float],
+    t: float,
+) -> tuple[float, float]:
+    mt = 1.0 - t
+    mt2 = mt * mt
+    t2 = t * t
+    return (
+        mt2 * mt * p0[0] + 3 * mt2 * t * p1[0] + 3 * mt * t2 * p2[0] + t2 * t * p3[0],
+        mt2 * mt * p0[1] + 3 * mt2 * t * p1[1] + 3 * mt * t2 * p2[1] + t2 * t * p3[1],
+    )
+
+
+def _split_cubic(
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    p2: tuple[float, float],
+    p3: tuple[float, float],
+    t: float,
+) -> tuple[tuple, tuple]:
+    """De Casteljau subdivision of a cubic Bezier curve at parameter t."""
+    def lerp(a: tuple[float, float], b: tuple[float, float]) -> tuple[float, float]:
+        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+
+    a = lerp(p0, p1)
+    b = lerp(p1, p2)
+    c = lerp(p2, p3)
+    d = lerp(a, b)
+    e = lerp(b, c)
+    m = lerp(d, e)
+    return (p0, a, d, m), (m, e, c, p3)
+
+
+def _sub_cubic(
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    p2: tuple[float, float],
+    p3: tuple[float, float],
+    t0: float,
+    t1: float,
+) -> tuple[tuple[float, float], tuple[float, float], tuple[float, float], tuple[float, float]]:
+    if t0 <= 1e-9 and t1 >= 1.0 - 1e-9:
+        return p0, p1, p2, p3
+    _, right = _split_cubic(p0, p1, p2, p3, t0)
+    local_t = (t1 - t0) / max(1e-9, 1.0 - t0)
+    left, _ = _split_cubic(*right, max(0.0, min(1.0, local_t)))
+    return left
+
+
+def catmull_rom_segments(
+    stroke: Stroke,
+) -> tuple[list[tuple[tuple[float, float], tuple[float, float], tuple[float, float], tuple[float, float], float, float]], tuple[tuple[float, float], float] | None]:
+    """Convert cleaned samples into Catmull-Rom cubics with bounded tangents.
+
+    Returns ``(segments, single_dot)`` where each segment is
+    ``(p0, c1, c2, p3, w0, w1)``; if the stroke collapses to a single point,
+    ``segments`` is empty and ``single_dot`` is ``(center, diameter)``.
+    """
+    points, pressures = clean_stroke_samples(stroke)
+    if not points:
+        return [], None
+    widths = [max(0.1, stroke_width(stroke, p)) for p in pressures]
+    if len(points) == 1:
+        return [], (points[0], widths[0])
+
+    # A long interval followed by a short one can otherwise pull the next
+    # curve far outside its samples. Share the same handle on both sides.
+    handles = []
+    for i, (x, y) in enumerate(points):
+        if i == 0:
+            handles.append(((points[1][0] - x) / 3, (points[1][1] - y) / 3))
+        elif i == len(points) - 1:
+            handles.append(((x - points[i - 1][0]) / 3, (y - points[i - 1][1]) / 3))
+        else:
+            prev, nxt = points[i - 1], points[i + 1]
+            dx, dy = nxt[0] - prev[0], nxt[1] - prev[1]
+            limit = min(math.dist(prev, points[i]), math.dist(nxt, points[i]))
+            length = math.hypot(dx, dy)
+            scale = min(1 / 6, limit / (3 * length)) if length else 0.0
+            handles.append((dx * scale, dy * scale))
+
+    segments = []
+    for i in range(len(points) - 1):
+        a, b = points[i], points[i + 1]
+        c1 = (a[0] + handles[i][0], a[1] + handles[i][1])
+        c2 = (b[0] - handles[i + 1][0], b[1] - handles[i + 1][1])
+        segments.append((a, c1, c2, b, widths[i], widths[i + 1]))
+    return segments, None
+
+
+def _bezier_width_runs(
+    stroke: Stroke, tol: float = BEZIER_WIDTH_TOL
+) -> tuple[list[tuple[float, list[tuple]]], tuple[tuple[float, float], float] | None]:
+    """Group Catmull-Rom cubic sub-segments into near-constant-width runs.
+
+    Within each run, adjacent sub-segments stay within ``±tol`` width change and
+    can share a single round-cap/round-join stroke command.
+    """
+    segments, dot = catmull_rom_segments(stroke)
+    if dot is not None:
+        return [], dot
+    if not segments:
+        return [], None
+
+    runs: list[tuple[float, list[tuple]]] = []
+    cur_width: float | None = None
+    cur_segs: list[tuple] = []
+
+    for p0, c1, c2, p3, w0, w1 in segments:
+        chord = math.hypot(p3[0] - p0[0], p3[1] - p0[1])
+        dw = abs(w1 - w0)
+        if dw <= tol:
+            steps = 1
+        else:
+            steps = max(1, min(BEZIER_MAX_SUBDIV, math.ceil(min(dw / 2.0, chord) / tol)))
+        for s in range(steps):
+            t0 = s / steps
+            t1 = (s + 1) / steps
+            sub = _sub_cubic(p0, c1, c2, p3, t0, t1)
+            ws = w0 + (w1 - w0) * t0
+            we = w0 + (w1 - w0) * t1
+            w = max(ws, we)
+            if cur_width is None or abs(w - cur_width) > tol:
+                if cur_segs and cur_width is not None:
+                    runs.append((cur_width, cur_segs))
+                cur_width = w
+                cur_segs = [sub]
+            else:
+                cur_segs.append(sub)
+    if cur_segs and cur_width is not None:
+        runs.append((cur_width, cur_segs))
+    return runs, None
+
+
+def _pdf_circle_path(cx: float, cy: float, r: float, digits: int = 2) -> str:
+    k = r * KAPPA
+    return "\n".join([
+        f"{fmt(cx + r, digits)} {fmt(cy, digits)} m",
+        f"{fmt(cx + r, digits)} {fmt(cy + k, digits)} {fmt(cx + k, digits)} {fmt(cy + r, digits)} {fmt(cx, digits)} {fmt(cy + r, digits)} c",
+        f"{fmt(cx - k, digits)} {fmt(cy + r, digits)} {fmt(cx - r, digits)} {fmt(cy + k, digits)} {fmt(cx - r, digits)} {fmt(cy, digits)} c",
+        f"{fmt(cx - r, digits)} {fmt(cy - k, digits)} {fmt(cx - k, digits)} {fmt(cy - r, digits)} {fmt(cx, digits)} {fmt(cy - r, digits)} c",
+        f"{fmt(cx + k, digits)} {fmt(cy - r, digits)} {fmt(cx + r, digits)} {fmt(cy - k, digits)} {fmt(cx + r, digits)} {fmt(cy, digits)} c",
+        "h",
+    ])
+
+
+def _svg_bezier_element(stroke: Stroke) -> str:
+    """Render one stroke using native SVG cubic Bezier paths with round caps/joins."""
+    runs, dot = _bezier_width_runs(stroke)
+    col = color_hex(stroke.color)
+    op = fmt(stroke.opacity)
+    if dot is not None:
+        (cx, cy), diameter = dot
+        return (
+            f'<circle cx="{fmt_geo(cx)}" cy="{fmt_geo(cy)}" r="{fmt_geo(diameter / 2)}" '
+            f'fill="{col}" fill-opacity="{op}"/>'
+        )
+    if not runs:
+        return ""
+
+    paths: list[str] = []
+    for width, segs in runs:
+        d_parts: list[str] = []
+        last_end: tuple[float, float] | None = None
+        for p0, c1, c2, p3 in segs:
+            if last_end is None or math.hypot(p0[0] - last_end[0], p0[1] - last_end[1]) > 1e-4:
+                d_parts.append(f"M{number_text(p0[0], p0[1])}")
+            d_parts.append(f"C{number_text(c1[0], c1[1], c2[0], c2[1], p3[0], p3[1])}")
+            last_end = p3
+        paths.append(f'<path stroke-width="{fmt_geo(width)}" d="{"".join(d_parts)}"/>')
+    if len(paths) == 1:
+        single = paths[0].replace(
+            "<path ",
+            f'<path fill="none" stroke="{col}" stroke-linecap="round" '
+            f'stroke-linejoin="round" stroke-opacity="{op}" ',
+            1,
+        )
+        return single
+    # Hoist shared stroke attributes onto a single <g> so variable-width runs
+    # stay compact; for highlighters, group opacity prevents self-overlap darkening.
+    op_attr = f' opacity="{op}"' if is_highlighter(stroke) and stroke.opacity < 0.999 else f' stroke-opacity="{op}"'
+    return (
+        f'<g fill="none" stroke="{col}" stroke-linecap="round" stroke-linejoin="round"{op_attr}>'
+        f'{"".join(paths)}</g>'
+    )
+
+
+def _pdf_bezier_commands(
+    stroke: Stroke, page_height: float, digits: int = 2
+) -> tuple[list[str], bool]:
+    """Return PDF drawing operators for a stroke in bezier mode.
+
+    Returns ``(commands, is_dot)``.  When ``is_dot`` is False the commands use
+    stroking (``RG`` / ``w`` / ``1 J 1 j`` / ``S``).
+    """
+    runs, dot = _bezier_width_runs(stroke)
+    r, g, b = (c / 255 for c in stroke.color)
+    if dot is not None:
+        (cx, cy), diameter = dot
+        return [
+            f"{fmt(r)} {fmt(g)} {fmt(b)} rg",
+            _pdf_circle_path(cx, page_height - cy, diameter / 2, digits),
+            "f",
+        ], True
+    if not runs:
+        return [], False
+
+    cmds = [f"{fmt(r)} {fmt(g)} {fmt(b)} RG", "1 J 1 j"]
+    for width, segs in runs:
+        cmds.append(f"{fmt(width, digits)} w")
+        last_end: tuple[float, float] | None = None
+        for p0, c1, c2, p3 in segs:
+            if last_end is None or math.hypot(p0[0] - last_end[0], p0[1] - last_end[1]) > 1e-4:
+                cmds.append(f"{fmt(p0[0], digits)} {fmt(page_height - p0[1], digits)} m")
+            cmds.append(
+                f"{fmt(c1[0], digits)} {fmt(page_height - c1[1], digits)} "
+                f"{fmt(c2[0], digits)} {fmt(page_height - c2[1], digits)} "
+                f"{fmt(p3[0], digits)} {fmt(page_height - p3[1], digits)} c"
+            )
+            last_end = p3
+        cmds.append("S")
+    return cmds, False
 
 
 # --- Background templates (ruled / grid / dot pages) ---------------------
@@ -789,6 +1023,11 @@ def svg_document(title: str, page: Page, mode: str = "compact") -> str:
     for stroke in ordered:
         if not stroke.layer_visible:
             continue
+        if mode == "bezier":
+            el = _svg_bezier_element(stroke)
+            if el:
+                paths.append(el)
+            continue
         contours = stroke_contours(stroke, mode)
         if not contours:
             continue
@@ -856,7 +1095,12 @@ def pdf_path_data(
     return "\n".join(commands)
 
 
-def pdf_stream(page: Page, pdf_font: dict | None, mode: str = "compact") -> bytes:
+def pdf_stream(
+    page: Page,
+    pdf_font: dict | None,
+    mode: str = "compact",
+    highlighter_xobjects: dict[int, str] | None = None,
+) -> bytes:
     red, green, blue = (channel / 255 for channel in page.background)
     commands = [f"{fmt(red)} {fmt(green)} {fmt(blue)} rg", f"0 0 {fmt(page.width)} {fmt(page.height)} re f"]
     spec = grid_spec(page.background_template)
@@ -897,8 +1141,26 @@ def pdf_stream(page: Page, pdf_font: dict | None, mode: str = "compact") -> byte
                 commands.append(f"1 0 0 1 {fmt(text_element.x)} {fmt(pdf_y)} Tm")
                 commands.append(f"<{hex_glyphs}> Tj")
                 commands.append("ET")
-    for stroke in sorted(page.strokes, key=lambda s: (s.layer_index, 0 if is_highlighter(s) else 1)):
+    for s_idx, stroke in enumerate(
+        sorted(page.strokes, key=lambda s: (s.layer_index, 0 if is_highlighter(s) else 1))
+    ):
         if not stroke.layer_visible:
+            continue
+        if mode == "bezier":
+            if highlighter_xobjects and s_idx in highlighter_xobjects:
+                xo_name = highlighter_xobjects[s_idx]
+                commands.append("q")
+                commands.append(f"/GS{fmt(stroke.opacity).replace('.', '_')} gs")
+                commands.append(f"/{xo_name} Do")
+                commands.append("Q")
+                continue
+            cmds, _ = _pdf_bezier_commands(stroke, page.height)
+            if not cmds:
+                continue
+            commands.append("q")
+            commands.append(f"/GS{fmt(stroke.opacity).replace('.', '_')} gs")
+            commands.extend(cmds)
+            commands.append("Q")
             continue
         contours = stroke_contours(stroke, mode)
         if not contours:
@@ -1270,7 +1532,33 @@ def write_pdf(destination: Path, pages: list[Page], mode: str = "compact") -> No
         for opacity in sorted({stroke.opacity for stroke in page.strokes}):
             opacity_ids[opacity] = len(objects) + 1
             objects.append(f"<< /Type /ExtGState /CA {fmt(opacity)} /ca {fmt(opacity)} >>".encode("ascii"))
-        stream = pdf_stream(page, pdf_font, mode)
+        hl_xobjects: dict[int, str] = {}
+        hl_form_ids: dict[str, int] = {}
+        if mode == "bezier":
+            ordered_strokes = sorted(
+                page.strokes, key=lambda s: (s.layer_index, 0 if is_highlighter(s) else 1)
+            )
+            for s_idx, stroke in enumerate(ordered_strokes):
+                if not stroke.layer_visible or not is_highlighter(stroke) or stroke.opacity >= 0.999:
+                    continue
+                hl_cmds, _ = _pdf_bezier_commands(stroke, page.height)
+                if not hl_cmds:
+                    continue
+                hl_stream = zlib.compress(("\n".join(hl_cmds) + "\n").encode("ascii"), 6)
+                xo_name = f"HL{s_idx}"
+                hl_form_id = len(objects) + 1
+                objects.append(
+                    (
+                        f"<< /Type /XObject /Subtype /Form /BBox [0 0 {fmt(page.width)} {fmt(page.height)}] "
+                        f"/Group << /Type /Group /S /Transparency /I true >> "
+                        f"/Filter /FlateDecode /Length {len(hl_stream)} >>\nstream\n"
+                    ).encode("ascii")
+                    + hl_stream
+                    + b"\nendstream"
+                )
+                hl_xobjects[s_idx] = xo_name
+                hl_form_ids[xo_name] = hl_form_id
+        stream = pdf_stream(page, pdf_font, mode, hl_xobjects or None)
         if mode == "classic":
             # 旧算法保持原样：内容流不压缩，便于与历史输出逐字节比对。
             content_id = len(objects) + 1
@@ -1287,7 +1575,9 @@ def write_pdf(destination: Path, pages: list[Page], mode: str = "compact") -> No
                 + compressed
                 + b"\nendstream"
             )
-        xobjects = " ".join(f"/Im{index} {object_id} 0 R" for index, object_id in image_ids.items())
+        xobj_parts = [f"/Im{index} {object_id} 0 R" for index, object_id in image_ids.items()]
+        xobj_parts.extend(f"/{name} {object_id} 0 R" for name, object_id in hl_form_ids.items())
+        xobjects = " ".join(xobj_parts)
         states = " ".join(
             f"/GS{fmt(opacity).replace('.', '_')} {object_id} 0 R"
             for opacity, object_id in opacity_ids.items()
@@ -1844,9 +2134,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--outline", choices=OUTLINE_MODES, default="compact",
-        help="Stroke outline algorithm: compact merges collinear capsules into fewer, "
-             "shorter paths (smaller files, default); classic emits one capsule per "
-             "sample pair and matches the pre-optimisation output byte for byte",
+        help="Stroke outline algorithm: compact merges collinear capsules (default); "
+             "bezier uses Catmull-Rom cubic Beziers with native round-cap strokes and "
+             "transparency-group highlighters; classic matches pre-optimisation output",
     )
     args = parser.parse_args()
     for archive in args.archives:

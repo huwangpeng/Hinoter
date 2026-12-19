@@ -51,11 +51,13 @@ const canvas = await Hinoter.renderPreview(note, {
   pageIndex: 0,          // paged notes only
   width: 1200,           // CSS pixels
   height: undefined,     // defaults to the page ratio
-  outlineMode: 'compact' // or 'classic'
+  outlineMode: 'compact' // or 'bezier', 'classic'
 });
 ```
 
 Pass `height` together with `width` for infinite canvases. Rendering a large page down to a thumbnail is supported; use a second call at a larger width when the user zooms in, rather than scaling one canvas.
+
+常规笔记的 `renderPreview`、`renderPage`、`pageToSvg` 和 `exportNote` 都接受 `outlineMode`。预览和导出时传入相同的值即可使用同一种笔画轮廓。`compact` 为默认模式；`bezier` 绘制带笔压的平滑曲线；`classic` 保留旧版逐段轮廓。
 
 ### renderInfinite
 

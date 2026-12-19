@@ -359,7 +359,7 @@
         </div>
         <div class="export-field" id="pageRangeField" hidden><label for="pageRange" data-i18n="customRange">指定页码</label><input class="field" id="pageRange" placeholder="例如 1, 3-5" data-i18n-placeholder="rangeExample" aria-describedby="rangeNote" autocomplete="off"><p class="export-note" id="rangeNote"></p></div>
         <div class="export-field"><label for="exportName" data-i18n="filename">文件名</label><input class="field" id="exportName" maxlength="160" autocomplete="off" aria-describedby="nameNote"><p class="export-note" id="nameNote"></p></div>
-        <div class="export-field" id="vectorOptions"><label for="outlineSelect" data-i18n="strokeOutline">笔画轮廓</label><select class="field" id="outlineSelect"><option value="compact" data-i18n="compact">紧凑轮廓（体积更小）</option><option value="classic" data-i18n="classic">逐段胶囊（旧版方式）</option></select></div>
+        <div class="export-field"><label for="outlineSelect" data-i18n="strokeOutline">笔画轮廓</label><select class="field" id="outlineSelect"><option value="compact" data-i18n="compact">紧凑轮廓（默认）</option><option value="bezier" data-i18n="bezier">贝塞尔曲线（平滑笔迹）</option><option value="classic" data-i18n="classic">逐段胶囊（旧版方式）</option></select></div>
         <div class="export-fields" id="pngOptions" hidden>
           <div class="export-field"><label for="sizeSelect" data-i18n="paper">纸张</label><select class="field" id="sizeSelect"><option value="a4">A4</option><option value="a3">A3</option><option value="a5">A5</option><option value="letter">Letter</option></select></div>
           <div class="export-field"><label for="ppiInput" data-i18n="resolution">分辨率（PPI）</label><input class="field" id="ppiInput" type="number" value="300" min="72" max="1200" aria-describedby="pngNote"></div>
@@ -438,7 +438,8 @@ const viewerMessages = {
   rangeExample: ["例如 1, 3-5","e.g. 1, 3–5"],
   filename: ["文件名","File name"],
   strokeOutline: ["笔画轮廓","Stroke outline"],
-  compact: ["紧凑轮廓（体积更小）","Compact (smaller files)"],
+  compact: ["紧凑轮廓（默认）","Compact (default)"],
+  bezier: ["贝塞尔曲线（平滑笔迹）","Bézier (smooth strokes)"],
   classic: ["逐段胶囊（旧版方式）","Classic (per segment)"],
   paper: ["纸张","Paper size"],
   resolution: ["分辨率（PPI）","Resolution (PPI)"],
@@ -1116,7 +1117,7 @@ if ("ResizeObserver" in window) new ResizeObserver(() => paintVisiblePreview()).
 function syncExportPreview(settings) {
   const count = settings.selected.length;
   const key = settings.selected.join(",");
-  const previewMode = settings.format === "png" ? OUTLINE_MODE : settings.mode;
+  const previewMode = settings.mode;
   if (previewSettings?.previewMode !== previewMode) clearMountedPreview();
   previewSettings = { ...settings, previewMode };
   $("previewEmpty").hidden = !!count;
@@ -1155,7 +1156,6 @@ function syncExportOptions() {
   $("exportName").setAttribute("aria-invalid", String(!opts.nameValid));
   $("nameNote").textContent = opts.nameValid ? opts.name + opts.extension : t("invalidName");
   $("pngOptions").hidden = !png;
-  $("vectorOptions").hidden = png;
   let fits = true;
   if (png) {
     if (!opts.ppiValid) $("pngNote").textContent = t("invalidPpi");

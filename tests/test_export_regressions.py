@@ -115,3 +115,102 @@ class ExportRegressions(unittest.TestCase):
                 self.assertAlmostEqual(page.texts[0].lines[0][-1], 20)
         page = export.build_page({"pageElement": [{**TEXT, "data1": '{"sourceDpi":200}'}]}, {})
         self.assertAlmostEqual(page.texts[0].lines[0][-1], 10)
+
+    def test_bezier_mode_emits_smooth_svg_and_highlighter_group(self):
+        pen_stroke = export.Stroke(
+            points=[(10.0, 20.0), (40.0, 25.0), (70.0, 15.0), (100.0, 40.0)],
+            pressures=[0.3, 0.6, 0.8, 0.4],
+            base_width=6.0,
+            color=(10, 89, 247),
+            opacity=1.0,
+            pen_type=1,
+        )
+        hl_stroke = export.Stroke(
+            points=[(10.0, 60.0), (80.0, 60.0), (80.0, 90.0)],
+            pressures=[0.5, 0.5, 0.5],
+            base_width=20.0,
+            color=(255, 230, 0),
+            opacity=0.35,
+            pen_type=5,
+        )
+        page = export.Page(
+            name="page-1",
+            width=1000.0,
+            height=1414.0,
+            background=(255, 255, 255),
+            strokes=[pen_stroke, hl_stroke],
+            images=[],
+            texts=[],
+        )
+        svg = export.svg_document("Bezier test", page, mode="bezier")
+        self.assertIn('stroke-linecap="round"', svg)
+        self.assertIn('stroke-linejoin="round"', svg)
+        self.assertIn("C", svg)
+        self.assertIn('stroke-opacity="0.35"', svg)
+        self.assertIn('<g fill="none" stroke="#0a59f7"', svg)
+
+        with TemporaryDirectory() as directory:
+            pdf_path = Path(directory) / "bezier.pdf"
+            export.write_pdf(pdf_path, [page], mode="bezier")
+            raw = pdf_path.read_bytes()
+            self.assertTrue(raw.startswith(b"%PDF"))
+            self.assertIn(b"/Group << /Type /Group /S /Transparency /I true >>", raw)
+
+    def test_bezier_short_interval_does_not_loop_after_long_jump(self):
+        stroke = export.Stroke(
+            points=[(10, 50), (110, 50), (111, 50), (160, 50)],
+            pressures=[0.5] * 4, base_width=10, color=(12, 34, 56), opacity=1, pen_type=1,
+        )
+        segments, dot = export.catmull_rom_segments(stroke)
+        self.assertIsNone(dot)
+        start, c1, c2, end, *_ = segments[1]
+        self.assertLessEqual(start[0], c1[0])
+        self.assertLessEqual(c1[0], c2[0])
+        self.assertLessEqual(c2[0], end[0])
+        self.assertAlmostEqual(c1[0] - start[0], start[0] - segments[0][2][0])
+
+    def test_bezier_single_point_renders_dot(self):
+        dot_stroke = export.Stroke(
+            points=[(50.0, 50.0)],
+            pressures=[0.5],
+            base_width=8.0,
+            color=(0, 0, 0),
+            opacity=1.0,
+            pen_type=1,
+        )
+        page = export.Page(
+            name="page-1",
+            width=1000.0,
+            height=1414.0,
+            background=(255, 255, 255),
+            strokes=[dot_stroke],
+            images=[],
+            texts=[],
+        )
+        svg = export.svg_document("Dot test", page, mode="bezier")
+        self.assertIn("<circle ", svg)
+        cmds, is_dot = export._pdf_bezier_commands(dot_stroke, 1414.0)
+        self.assertTrue(is_dot)
+        self.assertIn("f", cmds)
+
+    def test_bezier_svg_smaller_than_classic_and_pdf_smaller_than_compact_on_fixture(self):
+        import math
+        pts = [(50.0 + i * 10.0, 200.0 + math.sin(i * 0.3) * 40.0) for i in range(40)]
+        prs = [0.4 + 0.3 * math.sin(i * 0.15) for i in range(40)]
+        stroke = export.Stroke(
+            points=pts, pressures=prs, base_width=5.0,
+            color=(0, 0, 0), opacity=1.0, pen_type=1,
+        )
+        page = export.Page(
+            name="page-1",
+            width=1000.0, height=1414.0, background=(255, 255, 255),
+            strokes=[stroke], images=[], texts=[],
+        )
+        svg_bezier = export.svg_document("Bezier", page, mode="bezier")
+        self.assertLess(len(svg_bezier), len(export.svg_document("Classic", page, mode="classic")))
+        with TemporaryDirectory() as directory:
+            compact_pdf = Path(directory) / "compact.pdf"
+            bezier_pdf = Path(directory) / "bezier.pdf"
+            export.write_pdf(compact_pdf, [page], mode="compact")
+            export.write_pdf(bezier_pdf, [page], mode="bezier")
+            self.assertLess(bezier_pdf.stat().st_size, compact_pdf.stat().st_size)

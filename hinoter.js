@@ -806,6 +806,90 @@ async function buildPage(pageData, files, bkgMap, noteLayers, options) {
 
 /* ---------- SVG 生成 ---------- */
 const NOTE_FONT = "Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif";
+// Match the Python exporter: use a shared tangent at each sample and limit
+// its length to the shorter adjacent interval to avoid loops after long jumps.
+function bezierHandles(points) {
+  return points.map(([x, y], i) => {
+    const prev = points[i - 1], next = points[i + 1];
+    if (!prev) return [(next[0] - x) / 3, (next[1] - y) / 3];
+    if (!next) return [(x - prev[0]) / 3, (y - prev[1]) / 3];
+    const dx = next[0] - prev[0], dy = next[1] - prev[1];
+    const limit = Math.min(Math.hypot(x - prev[0], y - prev[1]), Math.hypot(next[0] - x, next[1] - y));
+    const scale = Math.min(1 / 6, limit / (3 * Math.hypot(dx, dy) || 1));
+    return [dx * scale, dy * scale];
+  });
+}
+
+function splitCubic([p, a, b, q], t) {
+  const mix = (u, v) => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t];
+  const pa = mix(p, a), ab = mix(a, b), bq = mix(b, q);
+  const left = mix(pa, ab), right = mix(ab, bq), mid = mix(left, right);
+  return [[p, pa, left, mid], [mid, right, bq, q]];
+}
+
+// SVG and PDF both use constant-width paths. Split only where pressure changes.
+function bezierStroke(stroke) {
+  const { points, pressures } = cleanStrokeSamples(stroke);
+  if (!points.length) return null;
+  const widths = pressures.map(p => strokeWidth(stroke, p));
+  if (points.length === 1) return { dot: points[0], radius: widths[0] / 2 };
+  const handles = bezierHandles(points), runs = [];
+  const tolerance = 0.03, maxSteps = 32;
+  let run;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const p = points[i], q = points[i + 1], h = handles[i], k = handles[i + 1];
+    let rest = [p, [p[0] + h[0], p[1] + h[1]], [q[0] - k[0], q[1] - k[1]], q];
+    const delta = widths[i + 1] - widths[i];
+    const chord = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const steps = Math.max(1, Math.min(maxSteps, Math.ceil(Math.min(Math.abs(delta) / 2, chord) / tolerance)));
+    for (let j = 0; j < steps; j++) {
+      let part = rest;
+      if (j + 1 < steps) [part, rest] = splitCubic(rest, 1 / (steps - j));
+      const width = widths[i] + delta * ((delta > 0 ? j + 1 : j) / steps);
+      if (!run || Math.abs(width - run.width) > tolerance) {
+        run = { width, curves: [] };
+        runs.push(run);
+      }
+      run.curves.push(part);
+    }
+  }
+  return { runs };
+}
+
+function bezierSvg(stroke, shape) {
+  const color = colorHex(stroke.color), opacity = fmt(stroke.opacity);
+  if (shape.dot) {
+    const [x, y] = shape.dot;
+    return `<circle cx="${fmtGeo(x)}" cy="${fmtGeo(y)}" r="${fmtGeo(shape.radius)}" fill="${color}" fill-opacity="${opacity}"/>`;
+  }
+  const attrs = `fill="none" stroke="${color}" stroke-linecap="round" stroke-linejoin="round"`;
+  const paths = shape.runs.map(({ width, curves }) => {
+    let d = "M" + numberText(...curves[0][0]);
+    for (const [, a, b, end] of curves) d += "C" + numberText(...a, ...b, ...end);
+    const style = shape.runs.length === 1 ? ` ${attrs} stroke-opacity="${opacity}"` : "";
+    return `<path${style} stroke-width="${fmtGeo(width)}" d="${d}"/>`;
+  });
+  // Apply transparency once to the complete pen stroke, not to each pressure run.
+  return paths.length === 1 ? paths[0] : `<g ${attrs} opacity="${opacity}">${paths.join("")}</g>`;
+}
+
+function bezierPdf(stroke, shape, height) {
+  const rgb = stroke.color.map(c => fmt(c / 255)).join(" ");
+  const xy = ([x, y]) => `${fmtGeo(x)} ${fmtGeo(height - y)}`;
+  if (shape.dot) {
+    // A zero-length subpath with a round cap paints a disk (PDF 32000, 8.4.3.3).
+    const point = xy(shape.dot);
+    return `${rgb} RG 1 J ${fmtGeo(2 * shape.radius)} w ${point} m ${point} l S`;
+  }
+  const commands = [`${rgb} RG 1 J 1 j`];
+  for (const { width, curves } of shape.runs) {
+    commands.push(`${fmtGeo(width)} w ${xy(curves[0][0])} m`);
+    for (const [, a, b, end] of curves) commands.push(`${xy(a)} ${xy(b)} ${xy(end)} c`);
+    commands.push("S");
+  }
+  return commands.join("\n");
+}
+
 function svgDocument(title, page, mode = OUTLINE_MODE, pixelWidth = page.width, pixelHeight = page.height) {
   const parts = [];
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="${fmt(pixelWidth)}" height="${fmt(pixelHeight)}" viewBox="0 0 ${fmt(page.width)} ${fmt(page.height)}">`);
@@ -832,6 +916,11 @@ function svgDocument(title, page, mode = OUTLINE_MODE, pixelWidth = page.width, 
   }
   const ordered = strokesInPaintOrder(page);
   for (const s of ordered) {
+    if (mode === "bezier") {
+      const shape = bezierStroke(s);
+      if (shape) parts.push(bezierSvg(s, shape));
+      continue;
+    }
     const d = svgPathData(strokeContours(s, mode), mode);
     if (!d) continue;
     parts.push(`<path d="${d}" fill="${colorHex(s.color)}" fill-opacity="${fmt(s.opacity)}"/>`);
@@ -991,17 +1080,29 @@ async function buildPdf(pages, onProgress, mode = OUTLINE_MODE) {
     if (onProgress) await onProgress(60 + Math.round(20 * (pi + 1) / pages.length));
   }
 
-  const objects = [te.encode("<< /Type /Catalog /Pages 2 0 R /Metadata 3 0 R >>"), new Uint8Array(0)];
-  // Document info (object 2)
+  const objects = [te.encode("<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>"), new Uint8Array(0)];
+  // Document info (object 3)
   const now = new Date();
-  const pad = n => String(n).padStart(2, "0");
-  const ts = `D:${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}+08'00'`;
+  const isoDate = now.toISOString();
+  const ts = "D:" + isoDate.slice(0, 19).replace(/\D/g, "") + "Z";
   objects.push(te.encode(`<< /Title (Hinoter Export) /Author (Hinoter) /Subject (Huawei Hinote Vector Export) /Producer (Hinoter) /Creator (Hinote Vector Export) /CreationDate (${ts}) /ModDate (${ts}) >>`));
-  // XMP metadata (object 3)
-  const xmp = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/">\n<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n<rdf:Description rdf:about=""\n xmlns:dc="http://purl.org/dc/elements/1.1/"\n xmlns:xmp="http://ns.adobe.com/xap/1.0/"\n xmlns:pdf="http://ns.adobe.com/pdf/1.3/">\n <dc:title><rdf:Alt><rdf:li xml:lang="x-default">Hinoter Export</rdf:li></rdf:Alt></dc:title>\n <dc:creator><rdf:Seq><rdf:li>Hinoter</rdf:li></rdf:Seq></dc:creator>\n <xmp:CreateDate>${ts}</xmp:CreateDate>\n <xmp:ModifyDate>${ts}</xmp:ModifyDate>\n <pdf:Producer>Hinoter</pdf:Producer>\n</rdf:Description>\n</rdf:RDF>\n</x:xmpmeta>\n<?xpacket end="w"?>\n`;
+  // XMP metadata (object 4)
+  const xmp = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/">\n<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n<rdf:Description rdf:about=""\n xmlns:dc="http://purl.org/dc/elements/1.1/"\n xmlns:xmp="http://ns.adobe.com/xap/1.0/"\n xmlns:pdf="http://ns.adobe.com/pdf/1.3/">\n <dc:title><rdf:Alt><rdf:li xml:lang="x-default">Hinoter Export</rdf:li></rdf:Alt></dc:title>\n <dc:creator><rdf:Seq><rdf:li>Hinoter</rdf:li></rdf:Seq></dc:creator>\n <xmp:CreateDate>${isoDate}</xmp:CreateDate>\n <xmp:ModifyDate>${isoDate}</xmp:ModifyDate>\n <pdf:Producer>Hinoter</pdf:Producer>\n</rdf:Description>\n</rdf:RDF>\n</x:xmpmeta>\n<?xpacket end="w"?>\n`;
   objects.push(u8concat([te.encode(`<< /Type /Metadata /Subtype /XML /Length ${xmp.length} >>\nstream\n`), te.encode(xmp), te.encode("\nendstream")]));
   const pageIds = [];
   const enc = s => te.encode(s);
+  async function addStream(text, attributes = "") {
+    let bytes = enc(text + "\n");
+    if (mode !== "classic" && bytes.length > 256 && typeof CompressionStream === "function") {
+      const compressed = await deflate(bytes);
+      if (compressed.length < bytes.length) {
+        bytes = compressed;
+        attributes += " /Filter /FlateDecode";
+      }
+    }
+    objects.push(u8concat([enc(`<< /Length ${bytes.length}${attributes} >>\nstream\n`), bytes, enc("\nendstream")]));
+    return objects.length;
+  }
 
   for (let pi = 0; pi < pages.length; pi++) {
     const page = pages[pi];
@@ -1058,7 +1159,25 @@ async function buildPdf(pages, onProgress, mode = OUTLINE_MODE) {
     }
     // 笔迹（按图层自下而上；层内荧光笔先画，隐藏图层跳过）
     const ordered = strokesInPaintOrder(page);
+    const forms = [];
     for (const s of ordered) {
+      if (mode === "bezier") {
+        const shape = bezierStroke(s);
+        if (!shape) continue;
+        const ink = bezierPdf(s, shape, page.height);
+        cmds.push("q", `/GS${fmt(s.opacity).replace(".", "_")} gs`);
+        if (s.opacity < 1 && shape.runs?.length > 1) {
+          // Composite the overlapping round caps before applying opacity.
+          const id = await addStream(ink,
+            ` /Type /XObject /Subtype /Form /BBox [0 0 ${fmt(page.width)} ${fmt(page.height)}]` +
+            " /Group << /S /Transparency /I true >> /Resources << >>");
+          const name = `/Ink${forms.length}`;
+          forms.push(`${name} ${id} 0 R`);
+          cmds.push(`${name} Do`);
+        } else cmds.push(ink);
+        cmds.push("Q");
+        continue;
+      }
       const contours = strokeContours(s, mode);
       if (!contours.length) continue;
       const [r, g, b] = s.color.map(c => c / 255);
@@ -1074,10 +1193,8 @@ async function buildPdf(pages, onProgress, mode = OUTLINE_MODE) {
       }
       cmds.push("f");
     }
-    const stream = enc(cmds.join("\n") + "\n");
-    const contentId = objects.length + 1, pageId = contentId + 1;
-    objects.push(u8concat([enc(`<< /Length ${stream.length} >>\nstream\n`), stream, enc("endstream")]));
-    const xobjs = Object.entries(imageIds).map(([i, id]) => `/Im${i} ${id} 0 R`).join(" ");
+    const contentId = await addStream(cmds.join("\n")), pageId = contentId + 1;
+    const xobjs = Object.entries(imageIds).map(([i, id]) => `/Im${i} ${id} 0 R`).concat(forms).join(" ");
     const states = Object.entries(opacityIds).map(([o, id]) => `/GS${fmt(+o).replace(".", "_")} ${id} 0 R`).join(" ");
     objects.push(enc(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${fmt(page.width)} ${fmt(page.height)}] ` +
@@ -1092,15 +1209,18 @@ async function buildPdf(pages, onProgress, mode = OUTLINE_MODE) {
   // 组装 + xref
   const out = [enc("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")];
   const offsets = [0];
+  let xrefPos = out[0].length;
+  const endObject = enc("\nendobj\n");
   objects.forEach((obj, i) => {
-    offsets.push(u8concat(out).length);
-    out.push(enc(`${i + 1} 0 obj\n`), obj, enc("\nendobj\n"));
+    const header = enc(`${i + 1} 0 obj\n`);
+    offsets.push(xrefPos);
+    out.push(header, obj, endObject);
+    xrefPos += header.length + obj.length + endObject.length;
   });
-  const xrefPos = u8concat(out).length;
   out.push(enc(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`));
   for (let i = 1; i < offsets.length; i++)
     out.push(enc(String(offsets[i]).padStart(10, "0") + " 00000 n \n"));
-  out.push(enc(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`));
+  out.push(enc(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`));
   return u8concat(out);
 }
 
@@ -1522,8 +1642,8 @@ function checkedCanvasSize(width, height) {
 }
 
 function outlineMode(mode = OUTLINE_MODE) {
-  if (mode === "compact" || mode === "classic") return mode;
-  throw new TypeError("outlineMode must be compact or classic");
+  if (mode === "compact" || mode === "classic" || mode === "bezier") return mode;
+  throw new TypeError("outlineMode must be compact, bezier or classic");
 }
 
 function pageAt(note, index) {

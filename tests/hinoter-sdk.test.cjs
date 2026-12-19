@@ -160,6 +160,65 @@ test('PDF export keeps every page and rejects bad selection', async () => {
   await assert.rejects(Hinoter.exportNote(result, { format: 'gif' }), TypeError);
 });
 
+function inkPage() {
+  const pen = { penType: 1, baseWidth: 10, color: [12, 34, 56], opacity: 1, layerIndex: 0,
+    points: [[10, 50], [110, 50], [111, 50], [160, 50]], pressures: [.5, .5, .5, .5] };
+  const strokes = [pen,
+    { ...pen, points: [[30, 20], [30, 20]], pressures: [.5, .5] },
+    { ...pen, points: [[10, 90], [90, 90], [170, 90]], pressures: [.2, .9, .4], opacity: .4 },
+    { ...pen, penType: 5, points: [[10, 70], [140, 70]], pressures: [.01, .9], opacity: .35 },
+    { ...pen, layerIndex: 1, color: [255, 0, 0] },
+    { ...pen, points: [[NaN, 20]] },
+  ];
+  return { kind: 'paged', name: 'ink', pages: [{ width: 180, height: 120, strokes, images: [], texts: [],
+    background: [255, 255, 255], layers: [{ visible: true }, { visible: false }] }] };
+}
+
+test('Bézier SVG respects pressure, pen order, dots, short intervals and hidden layers', async () => {
+  const model = inkPage();
+  const options = { outlineMode: 'bezier' };
+  const svg = Hinoter.pageToSvg(model, 0, options);
+  assert.match(svg, /<circle cx="30" cy="20" r="2"/);
+  assert.match(svg, /stroke-opacity="0.35" stroke-width="8"/);
+  assert.match(svg, /<g [^>]* opacity="0.4"><path [^>]*\/><path /);
+  assert.ok(svg.indexOf('opacity="0.4"') < svg.indexOf('stroke-opacity="1"'));
+  assert.match(svg, /C110\.33 50 110\.67 50 111 50/);
+  assert.doesNotMatch(svg, /NaN|Infinity|#ff0000/);
+  const { blob } = await Hinoter.exportNote(model, { format: 'svg', ...options });
+  assert.ok((await blob.text()).includes(svg));
+  assert.equal(Hinoter.pageToSvg(model), Hinoter.pageToSvg(model, 0, { outlineMode: 'compact' }));
+  assert.throws(() => Hinoter.pageToSvg(model, 0, { outlineMode: 'unknown' }), TypeError);
+});
+
+test('PDF references resolve to byte offsets and transparent Bézier runs share one group', async () => {
+  for (const outlineMode of ['compact', 'bezier', 'classic']) {
+    const { blob } = await Hinoter.exportNote(inkPage(), { format: 'pdf', outlineMode });
+    const bytes = Buffer.from(await blob.arrayBuffer());
+    const pdf = bytes.toString('latin1');
+    const xref = Number(pdf.match(/startxref\n(\d+)/)[1]);
+    const lines = pdf.slice(xref).split('\n');
+    assert.equal(lines[0], 'xref');
+    const count = Number(lines[1].split(' ')[1]);
+    for (let id = 1; id < count; id++) {
+      const offset = Number(lines[id + 2].slice(0, 10));
+      assert.ok(pdf.startsWith(id + ' 0 obj\n', offset));
+    }
+    assert.ok(pdf.includes('/Metadata 4 0 R') && pdf.includes('/Info 3 0 R'));
+    assert.equal(pdf.includes('/FlateDecode'), outlineMode !== 'classic');
+    if (outlineMode !== 'bezier') continue;
+    assert.ok(pdf.includes('/S /Transparency /I true'));
+    const streams = [...pdf.matchAll(/<< \/Length (\d+)([^\n]*)>>\nstream\n/g)].map(match => {
+      const start = match.index + match[0].length;
+      const chunk = bytes.subarray(start, start + Number(match[1]));
+      assert.ok(pdf.startsWith('\nendstream', start + chunk.length));
+      return (match[2].includes('/FlateDecode') ? require('node:zlib').inflateSync(chunk) : chunk).toString();
+    });
+    assert.equal(streams.length, 2);
+    assert.ok(streams[0].includes(' c\n') && streams[1].includes('/Ink0 Do'));
+    assert.ok(streams[1].includes('30 100 m 30 100 l S'));
+  }
+});
+
 test('infinite notes are detected and limited to PNG export', async () => {
   const block = new Uint8Array(52);
   block.set(new TextEncoder().encode('PENKITINFENG'));

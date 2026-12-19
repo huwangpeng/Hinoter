@@ -18,7 +18,7 @@
 
 ## 这是什么
 
-`.hinote` 是华为笔记 App 的私有格式，本项目将其可以解析为无损的SVG和PDF，并且提供网页查看器和Python命令行版本。
+Hinoter 可以在浏览器或 Python 命令行中读取华为笔记的 `.hinote` 文件，将手写笔迹导出为矢量 SVG 和 PDF，也可以导出 PNG 图片。
 
 ## 目录
 
@@ -49,6 +49,8 @@
 打开根目录的 [index.html](index.html)，按笔记类型选查看器：
 
 - [web/hinote-viewer.html](web/hinote-viewer.html)：常规笔记（`PENCILENGINE`）。可拖动缩略图栏调整宽度，按住 `Ctrl` 滚动鼠标滚轮缩放正文，按 `Ctrl / Cmd + F` 查找笔记与导入 PDF 中可提取的文字。顶栏可切换图层，右上角「导出」可连续滚动预览所选页面。界面按浏览器首选语言自动选择中文或英文。
+
+  在「导出」中选择「笔画轮廓」。默认的「紧凑轮廓」适合日常分享；想放大查看手写曲线时，试试「贝塞尔曲线」。切换后先看预览，再导出 PDF、SVG 或 PNG。笔压变化频繁时，贝塞尔模式生成的矢量文件可能更大。
 - 两个网页查看器都只保留界面代码，解析、预览和导出来自 [hinoter.js](hinoter.js)，接入方式见 [API 文档](docs/HINOTER_JS.md)。
 - [web/infinite-viewer.html](web/infinite-viewer.html)：无边画布（`PENKITINFENG`），实验性
 
@@ -104,7 +106,7 @@ python src/pdf_to_hinote.py "资料.pdf" -o "导入用.hinote" --title "项目�
 | `--only-layer` | 只导出指定图层，可写图层名或 id，可重复 | 全部 |
 | `--hide-layer` | 排除指定图层，可重复 | 无 |
 | `--all-layers` | 连笔记里标记为隐藏的图层一起导出 | 跳过隐藏图层 |
-| `--outline` | 笔画轮廓算法：`compact` 合并共线胶囊（默认，文件更小）；`classic` 逐段胶囊，与优化前的输出逐字节一致 | `compact` |
+| `--outline` | `compact` 合并共线笔段；`bezier` 用三次贝塞尔曲线平滑笔迹，随笔压调整线宽；`classic` 保留旧版逐段胶囊轮廓 | `compact` |
 
 ## 多图层
 
@@ -163,13 +165,19 @@ flowchart LR
 ```text
 hinoter/
 ├── index.html                      查看器入口
+├── hinoter.js                      浏览器端统一 SDK（解析 / 预览 / 导出）
+├── skills/
+│   └── hinote-files/               AI 读取、校验与安全编辑技能包
 ├── src/
 │   ├── hinote_vector_export.py     有界笔记导出（SVG / PDF / PNG）
 │   ├── hinote_infinite.py          无边画布解析实验
 │   └── pdf_to_hinote.py            PDF 转有界笔记
 ├── tests/
-│   ├── test_layers.py              图层解析、筛选与端到端导出
-│   └── test_infinite.py            无边画布解析
+│   ├── test_export_regressions.py  多版本布局解析、回归与贝塞尔导出测试
+│   ├── test_hinote_skill.py        hinote-files 技能读写与校验测试
+│   ├── hinoter-sdk.test.cjs        浏览器 SDK 测试
+│   ├── viewer-regressions.test.cjs 网页查看器回归测试
+│   └── check-doc-links.cjs         文档链接与锚点检查
 ├── web/
 │   ├── hinote-viewer.html          有界笔记查看器
 │   └── infinite-viewer.html        无边画布查看器

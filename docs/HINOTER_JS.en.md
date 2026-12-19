@@ -51,11 +51,13 @@ const canvas = await Hinoter.renderPreview(note, {
   pageIndex: 0,          // paged notes only
   width: 1200,           // CSS pixels
   height: undefined,     // defaults to the page ratio
-  outlineMode: 'compact' // or 'classic'
+  outlineMode: 'compact' // or 'bezier', 'classic'
 });
 ```
 
 Pass `height` together with `width` for infinite canvases. Rendering a large page down to a thumbnail is supported; use a second call at a larger width when the user zooms in, rather than scaling one canvas.
+
+For paged notes, pass the same `outlineMode` to `renderPreview`, `renderPage`, `pageToSvg` and `exportNote` to match the preview and export. Use `compact` (default), `bezier` for smooth pressure-sensitive curves, or `classic` for per-segment outlines.
 
 ### renderInfinite
 

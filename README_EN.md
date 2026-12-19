@@ -49,6 +49,8 @@ Copy the whole skill folder into your AI client's skills directory, or point you
 Open [index.html](index.html) from the repository root and pick a viewer for the note type:
 
 - [web/hinote-viewer.html](web/hinote-viewer.html) — regular notes (`PENCILENGINE`)
+
+  In Export, select **Stroke outline** to preview the result before saving a PDF, SVG or PNG. Use Compact for everyday sharing or Bézier for smooth curves at high zoom. Frequent pressure changes can make Bézier vector files larger.
 - Both web viewers keep only interface code; parsing, preview, and export come from [hinoter.js](hinoter.js). See the [API guide](docs/HINOTER_JS.en.md).
 - [web/infinite-viewer.html](web/infinite-viewer.html) — infinite canvas (`PENKITINFENG`), experimental
 
@@ -104,7 +106,7 @@ By default the output is written next to the PDF under the same name. It stops i
 | `--only-layer` | Export only these layers, by name or id, repeatable | all |
 | `--hide-layer` | Skip these layers, repeatable | none |
 | `--all-layers` | Include layers the note marked hidden | hidden layers skipped |
-| `--outline` | Stroke outline algorithm: `compact` merges collinear capsules (default, smaller files); `classic` keeps one capsule per sample pair and matches the pre-optimisation output byte for byte | `compact` |
+| `--outline` | `compact` merges collinear segments; `bezier` uses smooth cubic curves and pressure-sensitive widths; `classic` keeps the original per-segment capsules | `compact` |
 
 ## Layers
 

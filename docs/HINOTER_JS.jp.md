@@ -51,11 +51,13 @@ const canvas = await Hinoter.renderPreview(note, {
   pageIndex: 0,          // ページ付きノートのみ
   width: 1200,           // CSS ピクセル
   height: undefined,     // 省略時はページの比率
-  outlineMode: 'compact' // または 'classic'
+  outlineMode: 'compact' // または 'bezier', 'classic'
 });
 ```
 
 無限キャンバスでは `width` と一緒に `height` を渡してください。大きなページをサムネイルに縮小できますが、拡大時は 1 つのキャンバスを引き伸ばすのではなく、より大きな幅で描き直してください。
+
+通常ノートでは `renderPreview`、`renderPage`、`pageToSvg`、`exportNote` に同じ `outlineMode` を指定すると、プレビューと書き出しの輪郭が一致します。`compact`（既定）、筆圧に応じた曲線の `bezier`、従来の `classic` から選べます。
 
 ### renderInfinite
 

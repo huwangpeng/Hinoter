@@ -45,6 +45,8 @@
 リポジトリ直下の [index.html](index.html) を開き、ノートの種類に合わせてビューアを選びます。
 
 - [web/hinote-viewer.html](web/hinote-viewer.html)：通常ノート（`PENCILENGINE`）
+
+  書き出し画面で筆跡の輪郭を選ぶと、PDF・SVG・PNG のプレビューに反映されます。通常は Compact、曲線を拡大して見る場合は Bézier を選んでください。筆圧の変化が多いと、Bézier のベクターファイルは大きくなることがあります。
 - 2 つの Web ビューアーは画面のコードだけを持ち、解析、プレビュー、書き出しは [hinoter.js](hinoter.js) が担当します。詳しくは [API ガイド](docs/HINOTER_JS.jp.md) を参照してください。
 - [web/infinite-viewer.html](web/infinite-viewer.html)：無限キャンバス（`PENKITINFENG`）、実験的
 
@@ -100,7 +102,7 @@ python src/pdf_to_hinote.py "资料.pdf" -o "导入用.hinote" --title "项目�
 | `--only-layer` | 指定したレイヤーだけを出力（名前または id、複数指定可） | すべて |
 | `--hide-layer` | 指定したレイヤーを除外（複数指定可） | なし |
 | `--all-layers` | ノート側で非表示にしたレイヤーも出力 | 非表示はスキップ |
-| `--outline` | 筆跡の輪郭アルゴリズム：`compact` は共線のカプセルを結合（既定・ファイルが小さい）、`classic` は 1 区間 1 カプセルのまま最適化前の出力とバイト単位で一致 | `compact` |
+| `--outline` | `compact` は一直線上の区間を結合、`bezier` は筆圧に応じて線幅が変わる滑らかな 3 次ベジェ曲線、`classic` は従来の区間ごとのカプセル | `compact` |
 
 ## レイヤー
 
