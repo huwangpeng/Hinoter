@@ -35,20 +35,20 @@
 
 | やりたいこと | 入口 | 追加で必要なもの |
 | --- | --- | --- |
-| ノートをプレビューして SVG / PDF / PNG に書き出す | [index.html](index.html) | なし |
+| ノートをプレビューして SVG / PDF / PNG に書き出す | [オンラインビューア](https://huwangpeng.github.io/Hinoter/) | なし |
 | まとめて書き出す | [src/hinote_vector_export.py](src/hinote_vector_export.py) | Python 3.10 以上 |
 | PNG に書き出す | 同じスクリプトに `--ppi` を付ける | `cairosvg` |
 | PDF をノートに変換 | [src/pdf_to_hinote.py](src/pdf_to_hinote.py) | `pypdf` |
 
 ### 1. Web ビューア
 
-リポジトリ直下の [index.html](index.html) を開き、ノートの種類に合わせてビューアを選びます。
+<https://huwangpeng.github.io/Hinoter/> にアクセスするか、ローカルの [index.html](index.html) を開き、ノートの種類に合わせてビューアを選びます。
 
-- [web/hinote-viewer.html](web/hinote-viewer.html)：通常ノート（`PENCILENGINE`）
+- [通常ノート](https://huwangpeng.github.io/Hinoter/web/hinote-viewer.html)（`PENCILENGINE`）
 
   書き出し画面で筆跡の輪郭を選ぶと、PDF・SVG・PNG のプレビューに反映されます。通常は Compact、曲線を拡大して見る場合は Bézier を選んでください。筆圧の変化が多いと、Bézier のベクターファイルは大きくなることがあります。
 - 2 つの Web ビューアーは画面のコードだけを持ち、解析、プレビュー、書き出しは [hinoter.js](hinoter.js) が担当します。詳しくは [API ガイド](docs/HINOTER_JS.jp.md) を参照してください。
-- [web/infinite-viewer.html](web/infinite-viewer.html)：無限キャンバス（`PENKITINFENG`）、実験的
+- [無限キャンバス](https://huwangpeng.github.io/Hinoter/web/infinite-viewer.html)（`PENKITINFENG`）、実験的
 
 ### 2. コマンドラインでの書き出し
 

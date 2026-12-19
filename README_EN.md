@@ -35,7 +35,7 @@
 
 | I want to… | Entry point | Extra dependency |
 | --- | --- | --- |
-| Preview a note, export SVG / PDF / PNG | [index.html](index.html) | none |
+| Preview a note, export SVG / PDF / PNG | [Online viewer](https://huwangpeng.github.io/Hinoter/) | none |
 | Batch export | [src/hinote_vector_export.py](src/hinote_vector_export.py) | Python 3.10+ |
 | Export PNG | same script, plus `--ppi` | `cairosvg` |
 | Turn a PDF into a note | [src/pdf_to_hinote.py](src/pdf_to_hinote.py) | `pypdf` |
@@ -46,13 +46,13 @@ Copy the whole skill folder into your AI client's skills directory, or point you
 
 ### 1. Web viewer
 
-Open [index.html](index.html) from the repository root and pick a viewer for the note type:
+Open <https://huwangpeng.github.io/Hinoter/> or launch [index.html](index.html) locally, then choose a viewer:
 
-- [web/hinote-viewer.html](web/hinote-viewer.html) — regular notes (`PENCILENGINE`)
+- [Regular notes](https://huwangpeng.github.io/Hinoter/web/hinote-viewer.html) (`PENCILENGINE`)
 
   In Export, select **Stroke outline** to preview the result before saving a PDF, SVG or PNG. Use Compact for everyday sharing or Bézier for smooth curves at high zoom. Frequent pressure changes can make Bézier vector files larger.
 - Both web viewers keep only interface code; parsing, preview, and export come from [hinoter.js](hinoter.js). See the [API guide](docs/HINOTER_JS.en.md).
-- [web/infinite-viewer.html](web/infinite-viewer.html) — infinite canvas (`PENKITINFENG`), experimental
+- [Infinite canvas](https://huwangpeng.github.io/Hinoter/web/infinite-viewer.html) (`PENKITINFENG`), experimental
 
 ### 2. Command-line export
 

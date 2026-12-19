@@ -40,6 +40,8 @@ LAYER_UUID_SIZE = 16
 # 内置的「默认图层」在 JSON 里 layerId 就是字符串 "0"，在笔迹文件里是 16 字节全零。
 DEFAULT_LAYER_ID = "0"
 PEN_TYPES = (1, 2, 3, 5)
+TAPE_TYPE = 14
+TAPE_BORDER = 1.5
 HEADER_TABLE_COUNT_OFFSET = 112
 
 
@@ -54,6 +56,12 @@ class Stroke:
     layer: str = DEFAULT_LAYER_ID
     layer_index: int = 0
     layer_visible: bool = True
+
+
+@dataclass
+class Tape(Stroke):
+    shape: int = 0    # 0: straight, 1: freehand, 2: rectangle
+    texture: int = 0  # 0: solid, 1: stars, 2: diagonal stripes
 
 
 @dataclass
@@ -200,7 +208,7 @@ def scan_point_tables(data: bytes) -> list[PointTable]:
 def detect_style_layout(data: bytes, tables: list[PointTable]) -> int:
     """判断笔迹文件用的是 1.0.5、1.0.6 还是 1.0.7 的样式布局。
 
-    文件头偏移 112 处记录了本文件精确的点表数量：只有正确的那套布局才能解出
+    文件头偏移 112 处记录了普通笔迹数量，不含胶带。只有正确的布局才能解出
     同样多的合法样式。例如 1.0.7 样本中 60/52 字节布局都解出 0 条，76 字节布局
     解出全部笔画，而头部计数与之相等，因此按计数判定比按版本号猜测更可靠。
     """
@@ -227,6 +235,27 @@ def detect_style_layout(data: bytes, tables: list[PointTable]) -> int:
     return max(layouts, key=lambda size: valid[size])
 
 
+def read_tape(data: bytes, table: PointTable) -> Tape | None:
+    # Tape uses the 1.0.7 layout even when there are no ordinary strokes
+    # from which to infer the layout. Its width is already a diameter.
+    offset = table.offset - STYLE_V107_SIZE
+    if offset < LAYER_UUID_SIZE or read_be_uint(data, offset) != TAPE_TYPE:
+        return None
+    width = read_be_float(data, offset + 28)
+    shape = read_be_uint(data, offset + 52)
+    texture = read_be_uint(data, offset + 72) & 0xFFFF  # e.g. 0x55440001
+    if not 0 < width <= 1000 or shape not in (0, 1, 2):
+        return None
+    if shape == 2 and len(table.points) != 4:
+        return None
+    color, _ = stroke_style(data, offset + 8, read_be_uint(data, offset + 4), TAPE_TYPE, 1, False)
+    return Tape(
+        table.points, table.pressures, width, color, 1.0, TAPE_TYPE,
+        layer_id_from_uuid(data[offset - LAYER_UUID_SIZE:offset]),
+        shape=shape, texture=texture,
+    )
+
+
 def parse_pencilengine(data: bytes) -> list[Stroke]:
     """Recover the PENCILENGINE stroke chain, including each stroke's layer.
 
@@ -246,10 +275,18 @@ def parse_pencilengine(data: bytes) -> list[Stroke]:
     tables = scan_point_tables(data)
     if not tables:
         return []
-    layout = detect_style_layout(data, tables)
-
+    # Offset 112 counts ink only. Do not let a tape vote for an older layout.
     strokes: list[Stroke] = []
+    tapes: list[Tape] = []
+    ink_tables: list[PointTable] = []
     for table in tables:
+        tape = read_tape(data, table)
+        if tape is None:
+            ink_tables.append(table)
+        else:
+            tapes.append(tape)
+    layout = detect_style_layout(data, ink_tables)
+    for table in ink_tables:
         style = read_stroke_style(data, table.offset, layout)
         if style is None:
             continue
@@ -260,7 +297,7 @@ def parse_pencilengine(data: bytes) -> list[Stroke]:
                 pen_type, layer_id,
             )
         )
-    return strokes
+    return strokes + tapes
 
 
 def stroke_color(value: int) -> tuple[int, int, int]:
@@ -361,6 +398,8 @@ def fmt(value: float, digits: int = 3) -> str:
 
 
 def stroke_width(stroke: Stroke, pressure: float) -> float:
+    if isinstance(stroke, Tape):
+        return stroke.base_width
     # Highlighters (pen_type 5) are marker-like: the app records a fixed
     # base_width and, in early hinote versions, stores tiny/noise pressure
     # values.  Ignore per-point pressure for them so the highlight bar has
@@ -1015,13 +1054,98 @@ def svg_path_data(contours: list[list[tuple[float, float]]], mode: str = "compac
     return "".join(parts)
 
 
-def svg_document(title: str, page: Page, mode: str = "compact") -> str:
+def ordered_strokes(page: Page) -> list[Stroke]:
+    # All visible tape sits above the ink, including ink on a higher layer.
+    return sorted(page.strokes, key=lambda s: (isinstance(s, Tape), s.layer_index, not is_highlighter(s)))
+
+
+def tape_points(tape: Tape) -> list[tuple[float, float]]:
+    if tape.shape == 2:
+        return [tape.points[i] for i in (0, 1, 3, 2)]
+    if tape.shape == 0:
+        return [tape.points[0], tape.points[-1]]
+    return tape.points
+
+
+def tape_stars() -> list[list[tuple[float, float]]]:
+    # One repeating 30 x 30 tile in page coordinates, not stroke coordinates.
+    stars = []
+    for row in range(2):
+        for col in range(2):
+            x, y = 6 + 15 * col, 5 + 15 * row
+            radius = 4 if row != col else 2.3
+            star = []
+            for i in range(10):
+                angle = i * math.pi / 5
+                r = radius * (0.382 if i % 2 else 1)
+                star.append((x + r * math.sin(angle), y - r * math.cos(angle)))
+            stars.append(star)
+    return stars
+
+
+def svg_tape_pattern(texture: int) -> str:
+    if texture == 1:
+        size = 30
+        body = f'<path d="{classic_path_data(tape_stars())}" fill="white"/>'
+    else:
+        size = 16
+        body = '<path d="M-1 9L9 -1M7 17L17 7" stroke="white" stroke-width="1.4"/>'
+    return (f'<pattern id="texture-{texture}" width="{size}" height="{size}" '
+            f'patternUnits="userSpaceOnUse">{body}</pattern>')
+
+
+def svg_tape_shape(tape: Tape, paint: str, width: float) -> str:
+    path = "M" + "L".join(number_text(x, y) for x, y in tape_points(tape))
+    if tape.shape == 2:
+        if not width:
+            return f'<path d="{path}Z" fill="{paint}"/>'
+        path += "Z"
+    return (f'<path d="{path}" fill="none" stroke="{paint}" stroke-width="{fmt(width)}" '
+            'stroke-linecap="round" stroke-linejoin="round"/>')
+
+
+def svg_tape_mask(tape: Tape) -> str:
+    if tape.shape == 2:
+        return svg_tape_shape(tape, "white", TAPE_BORDER)
+    if tape.base_width <= 2 * TAPE_BORDER:
+        return svg_tape_shape(tape, "white", tape.base_width)
+    return (svg_tape_shape(tape, "white", tape.base_width)
+            + svg_tape_shape(tape, "black", tape.base_width - 2 * TAPE_BORDER))
+
+
+def svg_tape(tape: Tape, idx: int, mode: str, patterns: set[int]) -> str:
+    color = color_hex(tape.color)
+    width = 0 if tape.shape == 2 else tape.base_width
+    if mode == "border" and tape.shape == 2:
+        return svg_tape_shape(tape, color, TAPE_BORDER)
+    shape = svg_tape_shape(tape, color, width)
+    if mode == "border":
+        if width <= 2 * TAPE_BORDER:
+            return shape
+        # A luminance mask removes the entire inner stroke, even at crossings.
+        # Give horizontal and vertical paths a nonzero user-space mask region.
+        x0, y0, x1, y1 = bounds([tape])
+        return (f'<mask id="border-{idx}" maskUnits="userSpaceOnUse" '
+                f'x="{fmt(x0 - width)}" y="{fmt(y0 - width)}" '
+                f'width="{fmt(x1 - x0 + 2 * width)}" height="{fmt(y1 - y0 + 2 * width)}">'
+                f'{svg_tape_mask(tape)}</mask><g mask="url(#border-{idx})">{shape}</g>')
+    if tape.texture in (1, 2):
+        if tape.texture not in patterns:
+            patterns.add(tape.texture)
+            shape = svg_tape_pattern(tape.texture) + shape
+        shape += svg_tape_shape(tape, f"url(#texture-{tape.texture})", width)
+    return shape
+
+
+def svg_document(title: str, page: Page, mode: str = "compact", tape: str = "show") -> str:
     paths = []
-    # 先按图层绘制顺序（0 = 最底层）分组；同一图层内荧光笔先画，
-    # 不透明笔迹叠在其上，与单图层时的表现一致。
-    ordered = sorted(page.strokes, key=lambda s: (s.layer_index, 0 if is_highlighter(s) else 1))
-    for stroke in ordered:
+    patterns: set[int] = set()
+    for idx, stroke in enumerate(ordered_strokes(page)):
         if not stroke.layer_visible:
+            continue
+        if isinstance(stroke, Tape):
+            if tape != "hide":
+                paths.append(svg_tape(stroke, idx, tape, patterns))
             continue
         if mode == "bezier":
             el = _svg_bezier_element(stroke)
@@ -1095,11 +1219,84 @@ def pdf_path_data(
     return "\n".join(commands)
 
 
+def pdf_tape_shape(tape: Tape, height: float, width: float) -> str:
+    points = tape_points(tape)
+    path = "\n".join(
+        f"{fmt(x)} {fmt(height - y)} {'l' if i else 'm'}" for i, (x, y) in enumerate(points)
+    )
+    if tape.shape == 2:
+        path += " h"
+        if not width:
+            return path + " f"
+    return f"1 J 1 j {fmt(width)} w\n{path} S"
+
+
+def pdf_tape_pattern(texture: int, height: float) -> bytes:
+    if texture == 1:
+        size = 30
+        body = "1 g\n" + pdf_path_data(tape_stars(), size) + " f"
+    else:
+        size = 16
+        body = "1 G 1.4 w -1 7 m 9 17 l 7 -1 m 17 9 l S"
+    # The PDF page origin is bottom left; anchor the tile to the top instead.
+    return (f"<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 "
+            f"/BBox [0 0 {size} {size}] /XStep {size} /YStep {size} "
+            f"/Matrix [1 0 0 1 0 {fmt(height)}] /Resources << >> /Length {len(body)} >>\n"
+            f"stream\n{body}\nendstream").encode("ascii")
+
+
+def pdf_tape_resources(page: Page, mode: str, objects: list[bytes]) -> tuple[str, str]:
+    patterns: dict[int, int] = {}
+    masks: list[str] = []
+    if mode == "hide" or not any(isinstance(s, Tape) for s in page.strokes):
+        return "", ""
+    for idx, stroke in enumerate(ordered_strokes(page)):
+        if not isinstance(stroke, Tape) or not stroke.layer_visible:
+            continue
+        if mode == "border":
+            if stroke.shape == 2 or stroke.base_width <= 2 * TAPE_BORDER:
+                continue
+            # A white mask with a black centre affects only the tape, never the ink.
+            box = f"0 0 {fmt(page.width)} {fmt(page.height)}"
+            inner = pdf_tape_shape(stroke, page.height, stroke.base_width - 2 * TAPE_BORDER)
+            body = zlib.compress(f"1 g {box} re f 0 G\n{inner}".encode("ascii"))
+            objects.append((
+                f"<< /Type /XObject /Subtype /Form /BBox [{box}] /Resources << >> "
+                f"/Group << /S /Transparency /CS /DeviceGray /I true >> "
+                f"/Filter /FlateDecode /Length {len(body)} >>\nstream\n"
+            ).encode("ascii") + body + b"\nendstream")
+            masks.append(f"/Border{idx} << /Type /ExtGState /SMask << /S /Luminosity /G {len(objects)} 0 R >> >>")
+        elif stroke.texture in (1, 2) and stroke.texture not in patterns:
+            objects.append(pdf_tape_pattern(stroke.texture, page.height))
+            patterns[stroke.texture] = len(objects)
+    refs = " ".join(f"/Texture{key} {ref} 0 R" for key, ref in patterns.items())
+    return (f" /Pattern << {refs} >>" if refs else ""), " ".join(masks)
+
+
+def pdf_tape(tape: Tape, height: float, idx: int, mode: str) -> list[str]:
+    color = " ".join(fmt(c / 255) for c in tape.color)
+    width = 0 if tape.shape == 2 else tape.base_width
+    commands = ["q", "/GS1 gs"]
+    if mode == "border":
+        if tape.shape == 2:
+            width = TAPE_BORDER
+        elif width > 2 * TAPE_BORDER:
+            commands.append(f"/Border{idx} gs")
+    shape = pdf_tape_shape(tape, height, width)
+    commands.extend([color + (" RG" if width else " rg"), shape])
+    if mode == "show" and tape.texture in (1, 2):
+        pattern = f"/Texture{tape.texture}"
+        commands.append(f"/Pattern CS {pattern} SCN" if width else f"/Pattern cs {pattern} scn")
+        commands.append(shape)
+    return commands + ["Q"]
+
+
 def pdf_stream(
     page: Page,
     pdf_font: dict | None,
     mode: str = "compact",
     highlighter_xobjects: dict[int, str] | None = None,
+    tape: str = "show",
 ) -> bytes:
     red, green, blue = (channel / 255 for channel in page.background)
     commands = [f"{fmt(red)} {fmt(green)} {fmt(blue)} rg", f"0 0 {fmt(page.width)} {fmt(page.height)} re f"]
@@ -1141,10 +1338,12 @@ def pdf_stream(
                 commands.append(f"1 0 0 1 {fmt(text_element.x)} {fmt(pdf_y)} Tm")
                 commands.append(f"<{hex_glyphs}> Tj")
                 commands.append("ET")
-    for s_idx, stroke in enumerate(
-        sorted(page.strokes, key=lambda s: (s.layer_index, 0 if is_highlighter(s) else 1))
-    ):
+    for s_idx, stroke in enumerate(ordered_strokes(page)):
         if not stroke.layer_visible:
+            continue
+        if isinstance(stroke, Tape):
+            if tape != "hide":
+                commands.extend(pdf_tape(stroke, page.height, s_idx, tape))
             continue
         if mode == "bezier":
             if highlighter_xobjects and s_idx in highlighter_xobjects:
@@ -1388,7 +1587,7 @@ def subset_cjk_font(characters: set[str]) -> dict | None:
     }
 
 
-def write_pdf(destination: Path, pages: list[Page], mode: str = "compact") -> None:
+def write_pdf(destination: Path, pages: list[Page], mode: str = "compact", tape: str = "show") -> None:
     objects: list[bytes] = [b"<< /Type /Catalog /Pages 2 0 R /Metadata 3 0 R >>", b""]
     # Document information dictionary + XMP metadata
     now = datetime.now().strftime("D:%Y%m%d%H%M%S+08'00'")
@@ -1535,10 +1734,7 @@ def write_pdf(destination: Path, pages: list[Page], mode: str = "compact") -> No
         hl_xobjects: dict[int, str] = {}
         hl_form_ids: dict[str, int] = {}
         if mode == "bezier":
-            ordered_strokes = sorted(
-                page.strokes, key=lambda s: (s.layer_index, 0 if is_highlighter(s) else 1)
-            )
-            for s_idx, stroke in enumerate(ordered_strokes):
+            for s_idx, stroke in enumerate(ordered_strokes(page)):
                 if not stroke.layer_visible or not is_highlighter(stroke) or stroke.opacity >= 0.999:
                     continue
                 hl_cmds, _ = _pdf_bezier_commands(stroke, page.height)
@@ -1558,7 +1754,8 @@ def write_pdf(destination: Path, pages: list[Page], mode: str = "compact") -> No
                 )
                 hl_xobjects[s_idx] = xo_name
                 hl_form_ids[xo_name] = hl_form_id
-        stream = pdf_stream(page, pdf_font, mode, hl_xobjects or None)
+        patterns, masks = pdf_tape_resources(page, tape, objects)
+        stream = pdf_stream(page, pdf_font, mode, hl_xobjects or None, tape)
         if mode == "classic":
             # 旧算法保持原样：内容流不压缩，便于与历史输出逐字节比对。
             content_id = len(objects) + 1
@@ -1583,11 +1780,13 @@ def write_pdf(destination: Path, pages: list[Page], mode: str = "compact") -> No
             for opacity, object_id in opacity_ids.items()
         )
         font_resource = f" /Font << /F1 {font_ref} 0 R >>" if font_ref else ""
+        if masks:
+            states += " " + masks
         objects.append(
             (
                 f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {fmt(page.width)} {fmt(page.height)}] "
                 f"/Contents {content_id} 0 R /Resources << /XObject << {xobjects} >> "
-                f"/ExtGState << {states} >>{font_resource} >> >>"
+                f"/ExtGState << {states} >>{font_resource}{patterns} >> >>"
             ).encode("ascii")
         )
         page_ids.append(page_id)
@@ -1737,7 +1936,9 @@ def attach_layers(
     for stroke in strokes:
         if stroke.layer not in index_by_id:
             index_by_id[stroke.layer] = len(layers)
-            layers.append(Layer(stroke.layer, f"图层 {len(layers) + 1}"))
+            layer = Layer(stroke.layer, f"图层 {len(layers) + 1}")
+            layer.exported = bool(selector(layer))
+            layers.append(layer)
         stroke.layer_index = index_by_id[stroke.layer]
         stroke.layer_visible = layers[stroke.layer_index].exported
     return layers
@@ -1908,6 +2109,75 @@ def build_page(
     )
 
 
+def cairo_border_png(page: Page, outline: str, w: int, h: int, svg2png, destination: Path) -> None:
+    # CairoSVG treats luminance masks as alpha masks. Render each border as
+    # grayscale instead, then composite it over the unmodified ink using Pillow
+    # (already a dependency of CairoSVG). Crop masks to the tape bounds.
+    from io import BytesIO
+    from PIL import Image
+
+    def raster(svg: str, width: int, height: int):
+        data = svg2png(bytestring=svg.encode("utf-8"), output_width=width, output_height=height)
+        return Image.open(BytesIO(data))
+
+    image = raster(svg_document(page.name, page, outline, "hide"), w, h).convert("RGB")
+    scale = min(w / page.width, h / page.height)
+    dx, dy = (w - page.width * scale) / 2, (h - page.height * scale) / 2
+    for stroke in ordered_strokes(page):
+        if not isinstance(stroke, Tape) or not stroke.layer_visible:
+            continue
+        x0, y0, x1, y1 = bounds([stroke])
+        pad = max(TAPE_BORDER, stroke.base_width) / 2 + 1
+        left, top = max(0, math.floor(dx + (x0 - pad) * scale)), max(0, math.floor(dy + (y0 - pad) * scale))
+        right, bottom = min(w, math.ceil(dx + (x1 + pad) * scale)), min(h, math.ceil(dy + (y1 + pad) * scale))
+        if left >= right or top >= bottom:
+            continue
+        mw, mh = right - left, bottom - top
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{mw}" height="{mh}">'
+               f'<rect width="100%" height="100%" fill="black"/>'
+               f'<g transform="translate({dx-left} {dy-top}) scale({scale})">'
+               f'{svg_tape_mask(stroke)}</g></svg>')
+        image.paste(stroke.color, (left, top, right, bottom), raster(svg, mw, mh).convert("L"))
+    image.save(destination)
+
+
+def write_pngs(destination: Path, pages: list[Page], pdf_path: Path, ppi: float,
+               paper: str, outline: str, tape: str) -> None:
+    pdf = None
+    try:
+        from cairosvg import svg2png
+    except (ImportError, OSError) as exc:
+        # On Windows the Python package may be installed but libcairo absent.
+        try:
+            import fitz
+        except ImportError:
+            print(f"warning: CairoSVG unavailable ({exc}); install CairoSVG with Cairo or PyMuPDF for PNG export")
+            return
+        print("  CairoSVG unavailable; rendering PNG from PDF with PyMuPDF")
+        pdf = fitz.open(pdf_path)
+    try:
+        pw, ph = paper_size(paper, ppi)
+        scale = min(pw / max(p.width for p in pages), ph / max(p.height for p in pages))
+        png_dir = destination / "png"
+        png_dir.mkdir(parents=True, exist_ok=True)
+        for index, page in enumerate(pages):
+            png_path = png_dir / f"{page.name}.png"
+            w, h = max(1, round(page.width * scale)), max(1, round(page.height * scale))
+            if pdf is not None:
+                pdf_page = pdf[index]
+                matrix = fitz.Matrix(w / pdf_page.rect.width, h / pdf_page.rect.height)
+                pdf_page.get_pixmap(matrix=matrix).save(png_path)
+            elif tape == "border" and any(isinstance(s, Tape) and s.layer_visible for s in page.strokes):
+                cairo_border_png(page, outline, w, h, svg2png, png_path)
+            else:
+                svg = (destination / "svg" / f"{page.name}.svg").read_bytes()
+                svg2png(bytestring=svg, write_to=str(png_path), output_width=w, output_height=h)
+            print(f"    {png_path.name}  {w}x{h}  @{ppi:.0f}ppi")
+    finally:
+        if pdf is not None:
+            pdf.close()
+
+
 def export_archive(
     archive_path: Path,
     output_root: Path,
@@ -1918,6 +2188,7 @@ def export_archive(
     hide_layers: tuple[str, ...] = (),
     only_layers: tuple[str, ...] = (),
     outline: str = "compact",
+    tape: str = "show",
 ) -> Path:
     output_root.mkdir(parents=True, exist_ok=True)
     stem = archive_path.stem
@@ -1973,7 +2244,7 @@ def export_archive(
             page = build_page(data, files, bkg_map, note_layers, note_active, selector)
             if page.strokes or page.images or page.texts or grid_spec(page.background_template):
                 title = f"{archive_path.name}: {page.name}"
-                (svg_dir / f"{page.name}.svg").write_text(svg_document(title, page, outline), encoding="utf-8")
+                (svg_dir / f"{page.name}.svg").write_text(svg_document(title, page, outline, tape), encoding="utf-8")
                 pages.append(page)
 
     if split_layers and pages:
@@ -2000,38 +2271,20 @@ def export_archive(
                     continue
                 filename = f"{page.name}-{safe_filename(layer.name)}.svg"
                 title = f"{archive_path.name}: {page.name} / {layer.name}"
-                (layers_dir / filename).write_text(svg_document(title, subset, outline), encoding="utf-8")
+                (layers_dir / filename).write_text(svg_document(title, subset, outline, tape), encoding="utf-8")
 
     if pages:
-        write_pdf(destination / f"{archive_path.stem}.pdf", pages, outline)
-    if ppi > 0 and pages:
-        try:
-            import cairosvg
-            pw, ph = paper_size(paper, ppi)
-            sx = pw / max(p.width for p in pages)
-            sy = ph / max(p.height for p in pages)
-            scale = min(sx, sy)
-            png_dir = destination / "png"
-            png_dir.mkdir(parents=True, exist_ok=True)
-            for page in pages:
-                svg_path = svg_dir / f"{page.name}.svg"
-                png_path = png_dir / f"{page.name}.png"
-                w = round(page.width * scale)
-                h = round(page.height * scale)
-                svg_text = svg_path.read_text(encoding="utf-8")
-                cairosvg.svg2png(
-                    bytestring=svg_text.encode("utf-8"),
-                    write_to=str(png_path),
-                    output_width=w,
-                    output_height=h,
-                )
-                print(f"    {png_path.name}  {w}x{h}  @{ppi:.0f}ppi")
-        except ImportError:
-            print("  cairosvg not installed, skipping PNG export")
+        pdf_path = destination / f"{archive_path.stem}.pdf"
+        write_pdf(pdf_path, pages, outline, tape)
+        if ppi > 0:
+            write_pngs(destination, pages, pdf_path, ppi, paper, outline, tape)
     land = sum(1 for p in pages if p.width > p.height)
     lines = [f"# {archive_path.name} 矢量导出", "", f"- 已导出完整页面：{len(pages)}"]
     if pages:
         lines.append(f"- PDF：`{archive_path.stem}.pdf`，{len(pages)} 页")
+        tape_count = sum(isinstance(s, Tape) for page in pages for s in page.strokes)
+        if tape_count:
+            lines.append(f"- 原笔记含 {tape_count} 条胶带，导出模式：`{tape}`")
         if land:
             lines.append(f"- 横向（landscape）页面：{land} · 纵向（portrait）页面：{len(pages) - land}")
     layer_report = layer_report_lines(pages, note_active, split_layers)
@@ -2054,16 +2307,19 @@ def layer_report_lines(pages: list[Page], active_layer: str, split_layers: bool)
         if len(page.layers) > 1:
             multi = True
         counts: dict[str, int] = {}
+        tapes: dict[str, int] = {}
         for stroke in page.strokes:
-            counts[stroke.layer] = counts.get(stroke.layer, 0) + 1
+            counter = tapes if isinstance(stroke, Tape) else counts
+            counter[stroke.layer] = counter.get(stroke.layer, 0) + 1
         for layer in page.layers:
             if layer.id not in aggregate:
                 aggregate[layer.id] = {
                     "name": layer.name, "visible": layer.visible, "exported": layer.exported,
-                    "strokes": 0,
+                    "strokes": 0, "tapes": 0,
                 }
                 order.append(layer.id)
             aggregate[layer.id]["strokes"] += counts.get(layer.id, 0)
+            aggregate[layer.id]["tapes"] += tapes.get(layer.id, 0)
             aggregate[layer.id]["visible"] = aggregate[layer.id]["visible"] and layer.visible
             aggregate[layer.id]["exported"] = aggregate[layer.id]["exported"] and layer.exported
     if not multi and len(order) <= 1 and order and order[0] == DEFAULT_LAYER_ID:
@@ -2079,7 +2335,8 @@ def layer_report_lines(pages: list[Page], active_layer: str, split_layers: bool)
             state = "笔记内隐藏，本次仍导出"
         if layer_id == active_layer:
             state += " · 当前图层"
-        lines.append(f"- {info['name']}（`{layer_id}`）：{info['strokes']} 笔 · {state}")
+        extra = f"，{info['tapes']} 条胶带" if info["tapes"] else ""
+        lines.append(f"- {info['name']}（`{layer_id}`）：{info['strokes']} 笔{extra} · {state}")
     if split_layers:
         lines.extend(["", "- 按图层导出：`svg/layers/`（每层一张 SVG，含页面背景与网格）"])
     return lines
@@ -2133,6 +2390,10 @@ def main() -> None:
         help="Keep only these layers; repeatable, matches the layer name or its id",
     )
     parser.add_argument(
+        "--tape", choices=("show", "border", "hide"), default="show",
+        help="Tape display: show colors and patterns (default), draw borders only, or hide tape",
+    )
+    parser.add_argument(
         "--outline", choices=OUTLINE_MODES, default="compact",
         help="Stroke outline algorithm: compact merges collinear capsules (default); "
              "bezier uses Catmull-Rom cubic Beziers with native round-cap strokes and "
@@ -2150,6 +2411,7 @@ def main() -> None:
             hide_layers=tuple(args.hide_layer),
             only_layers=tuple(args.only_layer),
             outline=args.outline,
+            tape=args.tape,
         ))
 
 

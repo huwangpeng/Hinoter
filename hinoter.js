@@ -181,7 +181,26 @@ function detectStrokeLayout(bytes, u32, f32, cands) {
   );
 }
 
-function parsePencilEngine(bytes) {
+// Tape lives in its own point-table section, outside the ordinary ink count.
+// Its style always has the 24-byte extension, even on tape-only pages.
+function readTape(bytes, off, points, u32, f32) {
+  const so = off - 76;
+  if (so < 16 || u32(so) !== 14) return null;
+  const shape = ["line", "freehand", "rect"][u32(so + 52)];
+  const baseWidth = f32(so + 28);
+  if (!shape || !(baseWidth > 0 && baseWidth <= 1000) || (shape === "rect" && points.length !== 4)) return null;
+  const bgr = [f32(so + 16), f32(so + 12), f32(so + 8)];
+  const packed = u32(so + 4);
+  const color = packed && packed !== 0xffffffff ? pageColor(packed) : bgr.map(c => Math.round(c * 255));
+  if (!color.every(c => c >= 0 && c <= 255)) return null;
+  const pattern = u32(so + 72) & 0xffff;
+  if (shape === "line") points = [points[0], points[points.length - 1]];
+  // The four stored vertices are column-major, not in perimeter order.
+  if (shape === "rect") points = [points[0], points[1], points[3], points[2]];
+  return { shape, pattern, baseWidth, points, color, layer: layerIdFromBytes(bytes, so - 16) };
+}
+
+function parsePencilEngine(bytes, tapes) {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const u32 = o => dv.getUint32(o, false);
   const f32 = o => dv.getFloat32(o, false);
@@ -209,6 +228,9 @@ function parsePencilEngine(bytes) {
     if (bad || points.length < 2) continue;
     const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
     if (Math.max(...xs) === Math.min(...xs) && Math.max(...ys) === Math.min(...ys)) continue;
+
+    const tape = readTape(bytes, off, points, u32, f32);
+    if (tape) { tapes.push(tape); continue; }
 
     // 压感回填
     if (pressures.some(p => p > 0)) {
@@ -781,7 +803,7 @@ async function buildPage(pageData, files, bkgMap, noteLayers, options) {
       if (t) texts.push(t);
     }
   }
-  const strokes = [];
+  const strokes = [], tapes = [];
   let isInfinite = false;
   for (const att of (pageData.attachment || [])) {
     const short = (att.filePath || "").split(/[\\/]/).pop();
@@ -789,10 +811,10 @@ async function buildPage(pageData, files, bkgMap, noteLayers, options) {
     if (!entry) continue;
     const data = await entry.bytes();
     const magic = new TextDecoder().decode(data.subarray(0, 12));
-    if (magic === "PENCILENGINE") strokes.push(...parsePencilEngine(data));
+    if (magic === "PENCILENGINE") strokes.push(...parsePencilEngine(data, tapes));
     if (magic === "PENKITINFENG") isInfinite = true;
   }
-  const layers = resolvePageLayers(noteLayers, pageData, strokes, options.layerName);
+  const layers = resolvePageLayers(noteLayers, pageData, strokes.concat(tapes), options.layerName);
   return {
     name: "page-" + (pageData.pageNumber || 0),
     number: pageData.pageNumber || 0,
@@ -800,7 +822,7 @@ async function buildPage(pageData, files, bkgMap, noteLayers, options) {
     isLandscape: width > height,
     background: pageColor(pageData.pageColor ?? -1),
     backgroundTemplate: pageData.background || "",
-    strokes, images, texts, layers, isInfinite, pdfText,
+    strokes, tapes, images, texts, layers, isInfinite, pdfText,
   };
 }
 
@@ -890,7 +912,137 @@ function bezierPdf(stroke, shape, height) {
   return commands.join("\n");
 }
 
-function svgDocument(title, page, mode = OUTLINE_MODE, pixelWidth = page.width, pixelHeight = page.height) {
+/* ---------- Tape: shared geometry for hit tests, previews and vector export ---------- */
+function checkedTapeMode(value = "show") {
+  if (!["show", "border", "hide"].includes(value)) throw new TypeError("tapeMode must be show, border or hide");
+  return value;
+}
+
+function visibleTapes(page, mode) {
+  if (mode === "hide" || !page.tapes?.length) return [];
+  return page.tapes.map((tape, index) => ({ tape, index }))
+    .filter(({ tape }) => page.layers?.[tape.layerIndex]?.visible !== false)
+    .sort((a, b) => a.tape.layerIndex - b.tape.layerIndex);
+}
+
+function hitTestTape(page, x, y) {
+  for (const { tape, index } of visibleTapes(page, "show").reverse()) {
+    const { points, shape, baseWidth } = tape;
+    let inside = false;
+    for (let i = 0; i < points.length; i++) {
+      const [ax, ay] = points[i], [bx, by] = points[(i + 1) % points.length];
+      const dx = bx - ax, dy = by - ay;
+      if (shape === "rect") {
+        if ((ay > y) !== (by > y) && x < ax + (y - ay) * dx / dy) inside = !inside;
+      } else if (i + 1 < points.length) {
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+        if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= baseWidth / 2) return index;
+      }
+    }
+    if (inside) return index;
+  }
+  return -1;
+}
+
+const TAPE_EDGE = 1.5;
+function tapeBounds(tape, page) {
+  const pad = tape.shape === "rect" ? TAPE_EDGE : tape.baseWidth / 2;
+  const xs = tape.points.map(p => p[0]), ys = tape.points.map(p => p[1]);
+  return [Math.max(0, Math.min(...xs) - pad), Math.max(0, Math.min(...ys) - pad),
+    Math.min(page.width, Math.max(...xs) + pad), Math.min(page.height, Math.max(...ys) + pad)];
+}
+
+// The print repeats in page space, not along the stroke. Reuse one small tile
+// rather than expanding every mark into a page-sized list of polygons.
+function tapeTile(pattern) {
+  if (pattern === 2) return { size: 16, paths: [8, 24].map(d => [
+    [d - 1, 0], [d + 1, 0], [d - 15, 16], [d - 17, 16],
+  ]) };
+  if (pattern !== 1) return null;
+  const paths = [];
+  for (let row = 0; row < 2; row++) for (let col = 0; col < 2; col++) {
+    const radius = row === col ? 2.3 : 4;
+    const polygon = [];
+    for (let k = 0; k < 10; k++) {
+      const angle = k * Math.PI / 5, r = k % 2 ? radius * .382 : radius;
+      polygon.push([col * 15 + 6 + r * Math.sin(angle), row * 15 + 5 - r * Math.cos(angle)]);
+    }
+    paths.push(polygon);
+  }
+  return { size: 30, paths };
+}
+
+function tapeSvg(tape, page, index, mode, patterns) {
+  const color = colorHex(tape.color), id = `tape-${index}`;
+  const rect = tape.shape === "rect";
+  const d = "M" + tape.points.map(p => numberText(...p)).join("L") + (rect ? "Z" : "");
+  const shape = (paint, width) => width
+    ? `<path d="${d}" fill="none" stroke="${paint}" stroke-width="${fmt(width)}" stroke-linecap="round" stroke-linejoin="round"/>`
+    : `<path d="${d}" fill="${paint}"/>`;
+  const width = rect ? 0 : tape.baseWidth;
+  if (mode === "border") {
+    if (rect) return shape(color, TAPE_EDGE);
+    if (width <= TAPE_EDGE * 2) return shape(color, width);
+    // A luminance mask removes the complete inner stroke, even at crossings.
+    return `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${page.width}" height="${page.height}">` +
+      shape("white", width) + shape("black", width - TAPE_EDGE * 2) + `</mask>` +
+      `<rect width="100%" height="100%" fill="${color}" mask="url(#${id})"/>`;
+  }
+  let body = shape(color, width);
+  const tile = tapeTile(tape.pattern);
+  if (tile) {
+    const key = `print-${tape.pattern}`;
+    if (!patterns.has(key)) {
+      patterns.add(key);
+      body += `<pattern id="${key}" width="${tile.size}" height="${tile.size}" patternUnits="userSpaceOnUse">` +
+        `<path d="${classicPathData(tile.paths)}" fill="white"/></pattern>`;
+    }
+    body += shape(`url(#${key})`, width);
+  }
+  return body;
+}
+
+function pdfPolyline(points) {
+  return points.map(([x, y], i) => `${fmtGeo(x)} ${fmtGeo(y)} ${i ? "l" : "m"}`).join("\n");
+}
+
+async function appendPdfTapes(page, mode, cmds, addStream, states) {
+  const patterns = new Map();
+  for (const { tape, index } of visibleTapes(page, mode)) {
+    const rgb = tape.color.map(c => fmt(c / 255)).join(" ");
+    const rect = tape.shape === "rect", fill = rect && mode !== "border";
+    const width = rect ? TAPE_EDGE : tape.baseWidth;
+    const path = pdfPolyline(tape.points) + (rect ? " h" : "");
+    const paint = fill ? `${path} f` : `1 J 1 j ${fmt(width)} w\n${path} S`;
+    cmds.push("q", `1 0 0 -1 0 ${fmt(page.height)} cm`);
+    if (mode === "border" && !rect && width > 2 * TAPE_EDGE) {
+      const box = `0 0 ${fmt(page.width)} ${fmt(page.height)}`;
+      const id = await addStream(`1 g ${box} re f 0 G 1 J 1 j ${fmt(width - 2 * TAPE_EDGE)} w\n${path} S`,
+        ` /Type /XObject /Subtype /Form /BBox [${box}]` +
+        " /Group << /S /Transparency /CS /DeviceGray /I true >> /Resources << >>");
+      states.push(`/Tape${index} << /Type /ExtGState /SMask << /S /Luminosity /G ${id} 0 R >> >>`);
+      cmds.push(`/Tape${index} gs`);
+    }
+    cmds.push(`${rgb} ${fill ? "rg" : "RG"}`, paint);
+    const tile = mode === "show" && tapeTile(tape.pattern);
+    if (tile) {
+      const key = `/Print${tape.pattern}`;
+      if (!patterns.has(key)) {
+        const body = tile.paths.map(p => pdfPolyline(p) + " h").join("\n");
+        const id = await addStream(`1 g\n${body} f`,
+          ` /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /Resources << >>` +
+          ` /BBox [0 0 ${tile.size} ${tile.size}] /XStep ${tile.size} /YStep ${tile.size}` +
+          ` /Matrix [1 0 0 -1 0 ${fmt(page.height)}]`);
+        patterns.set(key, `${key} ${id} 0 R`);
+      }
+      cmds.push(fill ? `/Pattern cs ${key} scn` : `/Pattern CS ${key} SCN`, paint);
+    }
+    cmds.push("Q");
+  }
+  return patterns.size ? ` /Pattern << ${[...patterns.values()].join(" ")} >>` : "";
+}
+
+function svgDocument(title, page, mode = OUTLINE_MODE, pixelWidth = page.width, pixelHeight = page.height, tapeMode = "show") {
   const parts = [];
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="${fmt(pixelWidth)}" height="${fmt(pixelHeight)}" viewBox="0 0 ${fmt(page.width)} ${fmt(page.height)}">`);
   parts.push(`<rect width="${fmt(page.width)}" height="${fmt(page.height)}" fill="${colorHex(page.background)}"/>`);
@@ -925,6 +1077,8 @@ function svgDocument(title, page, mode = OUTLINE_MODE, pixelWidth = page.width, 
     if (!d) continue;
     parts.push(`<path d="${d}" fill="${colorHex(s.color)}" fill-opacity="${fmt(s.opacity)}"/>`);
   }
+  const patterns = new Set();
+  for (const { tape, index } of visibleTapes(page, tapeMode)) parts.push(tapeSvg(tape, page, index, tapeMode, patterns));
   parts.push("</svg>");
   return parts.join("\n");
 }
@@ -1058,7 +1212,7 @@ function gridPdfCommands(spec, width, height) {
   return cmds;
 }
 
-async function buildPdf(pages, onProgress, mode = OUTLINE_MODE) {
+async function buildPdf(pages, onProgress, mode = OUTLINE_MODE, tapeMode) {
   // 预解码所有图片 + 栅格化所有文本（异步）
   pages = pages.map(page => ({ ...page }));
   for (let pi = 0; pi < pages.length; pi++) {
@@ -1160,6 +1314,7 @@ async function buildPdf(pages, onProgress, mode = OUTLINE_MODE) {
     // 笔迹（按图层自下而上；层内荧光笔先画，隐藏图层跳过）
     const ordered = strokesInPaintOrder(page);
     const forms = [];
+    cmds.push("q");
     for (const s of ordered) {
       if (mode === "bezier") {
         const shape = bezierStroke(s);
@@ -1193,12 +1348,15 @@ async function buildPdf(pages, onProgress, mode = OUTLINE_MODE) {
       }
       cmds.push("f");
     }
+    cmds.push("Q");
+    const tapeStates = [];
+    const patterns = await appendPdfTapes(page, tapeMode, cmds, addStream, tapeStates);
     const contentId = await addStream(cmds.join("\n")), pageId = contentId + 1;
     const xobjs = Object.entries(imageIds).map(([i, id]) => `/Im${i} ${id} 0 R`).concat(forms).join(" ");
-    const states = Object.entries(opacityIds).map(([o, id]) => `/GS${fmt(+o).replace(".", "_")} ${id} 0 R`).join(" ");
+    const states = Object.entries(opacityIds).map(([o, id]) => `/GS${fmt(+o).replace(".", "_")} ${id} 0 R`).concat(tapeStates).join(" ");
     objects.push(enc(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${fmt(page.width)} ${fmt(page.height)}] ` +
-      `/Contents ${contentId} 0 R /Resources << /XObject << ${xobjs} >> /ExtGState << ${states} >> >> >>`
+      `/Contents ${contentId} 0 R /Resources << /XObject << ${xobjs} >> /ExtGState << ${states} >>${patterns} >> >>`
     ));
     pageIds.push(pageId);
     if (onProgress) await onProgress(80 + Math.round(18 * (pi + 1) / pages.length));
@@ -1628,8 +1786,8 @@ async function importNote(source, { name, pdfjs = globalThis.pdfjsLib, onProgres
   return { ...note, kind: "paged", pages };
 }
 
-function canvasContext(canvas) {
-  const ctx = canvas?.getContext?.("2d", { alpha: false });
+function canvasContext(canvas, willReadFrequently = false) {
+  const ctx = canvas?.getContext?.("2d", { alpha: false, willReadFrequently });
   if (!ctx) throw new HinoterError("CANVAS_UNAVAILABLE", "A canvas with a 2D context is required");
   return ctx;
 }
@@ -1656,32 +1814,215 @@ function pageToSvg(note, pageIndex = 0, options = {}) {
   const page = pageAt(note, pageIndex);
   const mode = outlineMode(options.outlineMode);
   const { pixelWidth, pixelHeight } = options;
-  if (pixelWidth === undefined && pixelHeight === undefined) return svgDocument(page.name, page, mode);
+  const tapeMode = checkedTapeMode(options.tapeMode);
+  if (pixelWidth === undefined && pixelHeight === undefined) return svgDocument(page.name, page, mode, undefined, undefined, tapeMode);
   const size = checkedCanvasSize(pixelWidth ?? page.width, pixelHeight ?? page.height);
-  return svgDocument(page.name, page, mode, size[0], size[1]);
+  return svgDocument(page.name, page, mode, size[0], size[1], tapeMode);
 }
 
-async function decodePageImage(page, width, height, mode) {
-  const url = URL.createObjectURL(new Blob([svgDocument(page.name, page, mode, width, height)], { type: "image/svg+xml;charset=utf-8" }));
-  const image = new Image();
+/* ---------- Paged Canvas renderer. All drawing coordinates are page units. ---------- */
+function traceContours(ctx, contours) {
+  ctx.beginPath();
+  for (const path of contours) {
+    ctx.moveTo(...path[0]);
+    for (let i = 1; i < path.length; i++) ctx.lineTo(...path[i]);
+    ctx.closePath();
+  }
+}
+
+function paintGrid(ctx, spec, width, height) {
+  const { type, spacing, x0, y0 } = spec;
+  ctx.beginPath();
+  ctx.fillStyle = ctx.strokeStyle = GRID_COLOR;
+  ctx.lineWidth = GRID_LINE_WIDTH;
+  if (type === "dots") {
+    for (let y = y0; y < height; y += spacing) {
+      for (let x = x0; x < width; x += spacing) {
+        ctx.moveTo(x + DOT_RADIUS, y);
+        ctx.arc(x, y, DOT_RADIUS, 0, 2 * Math.PI);
+      }
+    }
+    ctx.fill();
+    return;
+  }
+  for (let y = y0; y < height; y += spacing) { ctx.moveTo(0, y); ctx.lineTo(width, y); }
+  if (type === "grid") {
+    for (let x = x0; x < width; x += spacing) { ctx.moveTo(x, 0); ctx.lineTo(x, height); }
+  }
+  ctx.stroke();
+}
+
+async function paintImage(ctx, im, signal) {
+  const bitmap = await createImageBitmap(new Blob([im.data], { type: im.mime }));
+  ctx.save();
   try {
-    image.src = url;
-    await image.decode();
-    return image;
-  } finally { URL.revokeObjectURL(url); }
+    signal?.throwIfAborted();
+    ctx.translate(im.x + im.width / 2, im.y + im.height / 2);
+    ctx.rotate((im.angle || 0) * Math.PI / 180);
+    ctx.drawImage(bitmap, -im.width / 2, -im.height / 2, im.width, im.height);
+  } finally {
+    ctx.restore();
+    bitmap.close();
+  }
 }
 
-/** Rasterize a page model returned by importNote into an existing or a new canvas. */
-async function renderPage(page, { canvas, width = 900, height, outlineMode: mode, signal } = {}) {
+// Restrict an isolated transparency group to the affected device pixels.
+// Erasing the inside of a revealed tape must not erase the underlying ink.
+function paintGroup(ctx, bounds, paint) {
+  const { a, d, e, f } = ctx.getTransform();
+  const [left, top, right, bottom] = bounds;
+  const x = Math.max(0, Math.floor(left * a + e) - 1);
+  const y = Math.max(0, Math.floor(top * d + f) - 1);
+  const w = Math.min(ctx.canvas.width, Math.ceil(right * a + e) + 1) - x;
+  const h = Math.min(ctx.canvas.height, Math.ceil(bottom * d + f) + 1) - y;
+  if (w <= 0 || h <= 0) return;
+  const layer = document.createElement("canvas");
+  layer.width = w; layer.height = h;
+  const group = layer.getContext("2d");
+  ctx.save();
+  try {
+    group.setTransform(a, 0, 0, d, e - x, f - y);
+    paint(group);
+    ctx.resetTransform();
+    ctx.drawImage(layer, x, y);
+  } finally {
+    ctx.restore();
+    layer.width = layer.height = 1;
+  }
+}
+
+function paintBezierRuns(ctx, color, runs) {
+  ctx.strokeStyle = color;
+  ctx.lineJoin = ctx.lineCap = "round";
+  for (const { width, curves } of runs) {
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(...curves[0][0]);
+    for (const [, a, b, end] of curves) ctx.bezierCurveTo(...a, ...b, ...end);
+    ctx.stroke();
+  }
+}
+
+function paintInk(ctx, stroke, mode) {
+  const color = colorHex(stroke.color);
+  ctx.globalAlpha = stroke.opacity;
+  ctx.fillStyle = color;
+  if (mode !== "bezier") {
+    traceContours(ctx, strokeContours(stroke, mode));
+    ctx.fill();
+    return;
+  }
+  const shape = bezierStroke(stroke);
+  if (!shape) return;
+  if (shape.dot) {
+    ctx.beginPath();
+    ctx.arc(...shape.dot, shape.radius, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (stroke.opacity < 1 && shape.runs.length > 1) {
+    // Each cubic lies within the convex hull of its four control points.
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const { width, curves } of shape.runs) {
+      const r = width / 2;
+      for (const curve of curves) for (const [x, y] of curve) {
+        left = Math.min(left, x - r); top = Math.min(top, y - r);
+        right = Math.max(right, x + r); bottom = Math.max(bottom, y + r);
+      }
+    }
+    paintGroup(ctx, [left, top, right, bottom], group => paintBezierRuns(group, color, shape.runs));
+  } else paintBezierRuns(ctx, color, shape.runs);
+}
+
+function paintTape(ctx, page, tape, border, patterns) {
+  const color = colorHex(tape.color), rect = tape.shape === "rect";
+  function shape(target, style, width) {
+    target.beginPath();
+    target.moveTo(...tape.points[0]);
+    for (let i = 1; i < tape.points.length; i++) target.lineTo(...tape.points[i]);
+    if (rect) target.closePath();
+    if (rect && !border) {
+      target.fillStyle = style;
+      target.fill();
+    } else {
+      target.lineCap = target.lineJoin = "round";
+      target.lineWidth = width;
+      target.strokeStyle = style;
+      target.stroke();
+    }
+  }
+  if (border && !rect && tape.baseWidth > 2 * TAPE_EDGE) {
+    paintGroup(ctx, tapeBounds(tape, page), group => {
+      shape(group, color, tape.baseWidth);
+      group.globalCompositeOperation = "destination-out";
+      shape(group, color, tape.baseWidth - 2 * TAPE_EDGE);
+    });
+    return;
+  }
+  shape(ctx, color, rect ? TAPE_EDGE : tape.baseWidth);
+  if (border) return;
+  if (!patterns.has(tape.pattern)) {
+    const tile = tapeTile(tape.pattern);
+    if (!tile) return;
+    const surface = document.createElement("canvas");
+    const scale = Math.max(4, Math.ceil(ctx.getTransform().a));
+    surface.width = surface.height = scale * tile.size;
+    const brush = surface.getContext("2d");
+    brush.scale(scale, scale);
+    traceContours(brush, tile.paths);
+    brush.fillStyle = "white";
+    brush.fill();
+    const pattern = ctx.createPattern(surface, "repeat");
+    pattern.setTransform(new DOMMatrix().scale(1 / scale));
+    patterns.set(tape.pattern, pattern);
+  }
+  shape(ctx, patterns.get(tape.pattern), tape.baseWidth);
+}
+
+/** Render an imported page directly, yielding between batches of vector operations. */
+async function renderPage(page, { canvas, width = 900, height, outlineMode: mode, tapeMode, revealedTapes, signal } = {}) {
   signal?.throwIfAborted();
   mode = outlineMode(mode);
+  tapeMode = checkedTapeMode(tapeMode);
   const dimensions = checkedCanvasSize(width, height ?? Math.max(1, Math.round(width * page.height / page.width)));
-  const image = await decodePageImage(page, ...dimensions, mode);
-  signal?.throwIfAborted();
   canvas ??= document.createElement("canvas");
-  const ctx = canvasContext(canvas);
+  // Prefer a CPU-backed 2D surface: dense overlapping capsules can produce
+  // a blank bitmap on Chromium GPU backends, even without a contextlost event.
+  const ctx = canvasContext(canvas, true);
   [canvas.width, canvas.height] = dimensions;
-  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const scale = Math.min(canvas.width / page.width, canvas.height / page.height);
+  ctx.save();
+  try {
+    ctx.fillStyle = colorHex(page.background);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(scale, 0, 0, scale, (canvas.width - page.width * scale) / 2, (canvas.height - page.height * scale) / 2);
+    const grid = BACKGROUND_GRIDS[page.backgroundTemplate];
+    if (grid) paintGrid(ctx, grid, page.width, page.height);
+    for (const im of page.images) await paintImage(ctx, im, signal);
+    for (const text of page.texts) {
+      text.lines.forEach((line, i) => {
+        ctx.font = `${line.fs}px ${NOTE_FONT}`;
+        ctx.fillStyle = `rgb(${line.r},${line.g},${line.b})`;
+        ctx.fillText(line.text, text.x + (i ? text.width * .02 : 0), text.y + line.fs * (1 + 1.2 * i));
+      });
+    }
+    let deadline = performance.now() + 10;
+    for (const stroke of strokesInPaintOrder(page)) {
+      paintInk(ctx, stroke, mode);
+      if (performance.now() >= deadline) {
+        if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+        else await new Promise(resolve => setTimeout(resolve, 0));
+        signal?.throwIfAborted();
+        deadline = performance.now() + 10;
+      }
+    }
+    ctx.globalAlpha = 1;
+    const patterns = new Map();
+    for (const { tape, index } of visibleTapes(page, tapeMode)) {
+      signal?.throwIfAborted();
+      paintTape(ctx, page, tape, tapeMode === "border" || revealedTapes?.has(index), patterns);
+    }
+  } finally {
+    ctx.restore();
+  }
   return canvas;
 }
 
@@ -1755,7 +2096,7 @@ function exportName(name) {
 }
 
 /** Export to a Blob without initiating a browser download. */
-async function exportNote(note, { format = "pdf", pageIndices, name, outlineMode: mode, paper = "a4", ppi = 300, width, height, onProgress } = {}) {
+async function exportNote(note, { format = "pdf", pageIndices, name, outlineMode: mode, tapeMode, paper = "a4", ppi = 300, width, height, onProgress } = {}) {
   name = exportName(name ?? note?.name);
   if (!["pdf", "svg", "png"].includes(format)) throw new TypeError("Export format must be pdf, svg, or png");
   if (note?.kind === "infinite") {
@@ -1770,8 +2111,9 @@ async function exportNote(note, { format = "pdf", pageIndices, name, outlineMode
   if (!indices.length) throw new RangeError("At least one page is required");
   const pages = indices.map(i => pageAt(note, i));
   mode = outlineMode(mode);
+  tapeMode = checkedTapeMode(tapeMode);
   if (format === "pdf") {
-    const data = await buildPdf(pages, percent => progress(onProgress, "pdf", percent), mode);
+    const data = await buildPdf(pages, percent => progress(onProgress, "pdf", percent), mode, tapeMode);
     await progress(onProgress, "complete", 100);
     return { blob: new Blob([data], { type: "application/pdf" }), filename: name + ".pdf" };
   }
@@ -1780,10 +2122,10 @@ async function exportNote(note, { format = "pdf", pageIndices, name, outlineMode
     const page = pages[k], entryName = "page-" + (indices[k] + 1);
     await progress(onProgress, format, Math.round(95 * k / pages.length), k + 1, pages.length);
     if (format === "svg") {
-      entries.push({ name: entryName + ".svg", data: te.encode(svgDocument(page.name, page, mode)) });
+      entries.push({ name: entryName + ".svg", data: te.encode(svgDocument(page.name, page, mode, undefined, undefined, tapeMode)) });
     } else {
       const [w, h] = pngPageSize(page, paper, ppi);
-      const canvas = await renderPage(page, { width: w, height: h, outlineMode: mode });
+      const canvas = await renderPage(page, { width: w, height: h, outlineMode: mode, tapeMode });
       try {
         const blob = await encodePng(canvas);
         if (pages.length === 1) {
@@ -1801,5 +2143,5 @@ async function exportNote(note, { format = "pdf", pageIndices, name, outlineMode
 }
 
 return Object.freeze({ importNote, renderPreview, renderPage, renderInfinite, getInfiniteInfo, fitInfinite,
-  exportNote, pageToSvg, pngPageSize, noteFont: NOTE_FONT, HinoterError });
+  exportNote, pageToSvg, hitTestTape, pngPageSize, noteFont: NOTE_FONT, HinoterError });
 });

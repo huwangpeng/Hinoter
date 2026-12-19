@@ -35,7 +35,7 @@ Hinoter 可以在浏览器或 Python 命令行中读取华为笔记的 `.hinote`
 
 | 想做的事 | 入口 | 还要装什么 |
 | --- | --- | --- |
-| 预览笔记，导出 SVG / PDF / PNG | [index.html](index.html) | 无 |
+| 预览笔记，导出 SVG / PDF / PNG | [在线查看器](https://huwangpeng.github.io/Hinoter/) | 无 |
 | 批量导出 | [src/hinote_vector_export.py](src/hinote_vector_export.py) | Python 3.10+ |
 | 导出 PNG | 同上，加 `--ppi` | `cairosvg` |
 | PDF 转成笔记 | [src/pdf_to_hinote.py](src/pdf_to_hinote.py) | `pypdf` |
@@ -46,13 +46,13 @@ Hinoter 可以在浏览器或 Python 命令行中读取华为笔记的 `.hinote`
 
 ### 1. 网页查看器
 
-打开根目录的 [index.html](index.html)，按笔记类型选查看器：
+在线打开 <https://huwangpeng.github.io/Hinoter/>，或在本地打开 [index.html](index.html)，按笔记类型选择查看器：
 
-- [web/hinote-viewer.html](web/hinote-viewer.html)：常规笔记（`PENCILENGINE`）。可拖动缩略图栏调整宽度，按住 `Ctrl` 滚动鼠标滚轮缩放正文，按 `Ctrl / Cmd + F` 查找笔记与导入 PDF 中可提取的文字。顶栏可切换图层，右上角「导出」可连续滚动预览所选页面。界面按浏览器首选语言自动选择中文或英文。
+- [常规笔记](https://huwangpeng.github.io/Hinoter/web/hinote-viewer.html)（`PENCILENGINE`）。可拖动缩略图栏调整宽度，按住 `Ctrl` 滚动鼠标滚轮缩放正文，按 `Ctrl / Cmd + F` 查找笔记与导入 PDF 中可提取的文字。顶栏可切换图层，右上角「导出」可连续滚动预览所选页面。界面按浏览器首选语言自动选择中文或英文。
 
   在「导出」中选择「笔画轮廓」。默认的「紧凑轮廓」适合日常分享；想放大查看手写曲线时，试试「贝塞尔曲线」。切换后先看预览，再导出 PDF、SVG 或 PNG。笔压变化频繁时，贝塞尔模式生成的矢量文件可能更大。
 - 两个网页查看器都只保留界面代码，解析、预览和导出来自 [hinoter.js](hinoter.js)，接入方式见 [API 文档](docs/HINOTER_JS.md)。
-- [web/infinite-viewer.html](web/infinite-viewer.html)：无边画布（`PENKITINFENG`），实验性
+- [无边画布](https://huwangpeng.github.io/Hinoter/web/infinite-viewer.html)（`PENKITINFENG`），实验性
 
 ### 2. 命令行导出
 
